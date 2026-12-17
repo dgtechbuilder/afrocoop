@@ -39,8 +39,9 @@ export class World2D {
     this.nodes = []; // {x,z, edges:[{i,d}]}
   }
 
-  addBox(minX, maxX, minZ, maxZ, { tall = true, solid = true } = {}) {
-    const b = { minX, maxX, minZ, maxZ, tall, solid };
+  // h: height in metres (used by the camera to avoid clipping into things)
+  addBox(minX, maxX, minZ, maxZ, { tall = true, solid = true, h = tall ? 3.2 : 0.9 } = {}) {
+    const b = { minX, maxX, minZ, maxZ, tall, solid, h };
     this.boxes.push(b);
     return b;
   }

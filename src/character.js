@@ -14,6 +14,7 @@ function mat(color, opts = {}) {
   return matCache.get(key);
 }
 const texCache = {};
+const ghostCache = new Map();
 function texMat(name, make) {
   if (!texCache[name]) texCache[name] = new THREE.MeshStandardMaterial({ map: make(), roughness: 0.7 });
   return texCache[name];
@@ -351,6 +352,29 @@ export class Character {
       default:
         add(G.hairCap, 0, 0.0, 0, 1, 1, 0.92);
     }
+  }
+
+  // See-through mode, used when this character stands between the camera and the player.
+  setGhost(on) {
+    if (this.ghost === on) return;
+    this.ghost = on;
+    this.root.traverse((o) => {
+      if (!o.isMesh || o === this.marker) return;
+      if (on) {
+        o.userData.solidMat = o.material;
+        if (!ghostCache.has(o.material)) {
+          const g = o.material.clone();
+          g.transparent = true;
+          g.opacity = 0.28;
+          g.depthWrite = false;
+          ghostCache.set(o.material, g);
+        }
+        o.material = ghostCache.get(o.material);
+        o.castShadow = true;
+      } else if (o.userData.solidMat) {
+        o.material = o.userData.solidMat;
+      }
+    });
   }
 
   setPosition(x, z) {

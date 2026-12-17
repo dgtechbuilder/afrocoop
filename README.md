@@ -43,6 +43,8 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 | --- | --- |
 | WASD | Move |
 | Mouse (click to capture) or arrow keys | Look around |
+| Mouse wheel | Zoom the camera in and out |
+| C | Swap the camera to the other shoulder |
 | Shift | Run |
 | E | Pick up an item, sit at a desk, grab a student, throw them out |
 | Click or F | Throw what you're holding |
@@ -55,6 +57,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 
 - `index.html`, `style.css`: page, HUD and menus
 - `src/main.js`: game loop, player controls, camera, scoring, rules for both modes
+- `src/camera.js`: the follow camera (wall, ceiling and pillar collision, shoulder swap, over-the-head view in corners, see-through trees and classmates)
 - `src/world.js`: the school (classrooms, veranda, yard), furniture, posters and lighting
 - `src/character.js`: the chunky big-eyed characters, uniforms, teacher outfits and animation
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers

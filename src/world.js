@@ -62,6 +62,8 @@ export function buildWorld(scene) {
   const rbox = (sx, sy, sz, m, x, y, z, r = 0.04, opt) =>
     add(new RoundedBoxGeometry(sx, sy, sz, 2, Math.min(r, sx / 2, sy / 2, sz / 2)), m, x, y, z, opt);
 
+  const occ = (m) => { occluders.push(m); return m; };
+  const fadeables = [];
   const wallTex = TX.wall();
   function wall(minX, maxX, minZ, maxZ, h = WALL_H, { lowerColor = null, collide = true, tall = true } = {}) {
     const sx = maxX - minX;
@@ -96,9 +98,9 @@ export function buildWorld(scene) {
   wall(ROOMS.B.door + 0.8, 14, -T, T);
   for (const d of [ROOMS.A.door, ROOMS.B.door]) {
     // Lintel above the door and a door leaf swung open against the wall
-    box(1.6, WALL_H - 2.25, 2 * T, M.cream, d, 2.25 + (WALL_H - 2.25) / 2, 0, { cast: false });
-    rbox(0.08, 2.15, 0.85, M.navy, d + 0.85, 1.08, 0.55, 0.02);
-    w2.addBox(d + 0.8, d + 0.9, 0.1, 1.0, { tall: false });
+    occ(box(1.6, WALL_H - 2.25, 2 * T, M.cream, d, 2.25 + (WALL_H - 2.25) / 2, 0, { cast: false }));
+    occ(rbox(0.08, 2.15, 0.85, M.navy, d + 0.85, 1.08, 0.55, 0.02));
+    w2.addBox(d + 0.8, d + 0.9, 0.1, 1.0, { tall: false, h: 2.15 });
   }
 
   // Windows: louvred glass with burglar bars
@@ -133,15 +135,18 @@ export function buildWorld(scene) {
   // ---------------------------------------------------------------- ceilings, fans and lights
   const ceil = add(new THREE.PlaneGeometry(28.3, 11), M.ceiling, 0, WALL_H, -5.5, { cast: false });
   ceil.rotation.x = Math.PI / 2;
+  occ(ceil);
   const vroof = add(new THREE.PlaneGeometry(28.3, 4.6), mat("#e9e2d4", { emissive: "#d9cfc0", emissiveIntensity: 0.5 }), 0, WALL_H - 0.02, 2.1, { cast: false });
   vroof.rotation.x = Math.PI / 2;
+  occ(vroof);
   // Tin roof above, seen from the yard
   const roofTex = TX.corrugated();
   const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide });
   const roof = add(new THREE.PlaneGeometry(29.5, 17), roofMat, 0, WALL_H + 0.9, -3.4, { cast: true, receive: false });
   roof.rotation.x = -Math.PI / 2 + 0.11;
+  occ(roof);
   // Fascia board along the veranda edge
-  box(28.6, 0.35, 0.12, M.navy, 0, WALL_H + 0.02, 4.4, { cast: false });
+  occ(box(28.6, 0.35, 0.12, M.navy, 0, WALL_H + 0.02, 4.4, { cast: false }));
 
   for (const room of ["A", "B"]) {
     const s = room === "A" ? -1 : 1;
@@ -229,8 +234,8 @@ export function buildWorld(scene) {
     add(new THREE.SphereGeometry(0.13, 10, 8), M.leaf2, tdx, 1.1, -9.1);
 
     // A tall cupboard at the back
-    rbox(0.5, 2.0, 1.4, M.woodDark, 13.5 * -s, 1.0, -9.9, 0.03);
-    w2.addBox(Math.min(13.25 * -s, 13.75 * -s), Math.max(13.25 * -s, 13.75 * -s), -10.6, -9.2, { tall: false });
+    occ(rbox(0.5, 2.0, 1.4, M.woodDark, 13.5 * -s, 1.0, -9.9, 0.03));
+    w2.addBox(Math.min(13.25 * -s, 13.75 * -s), Math.max(13.25 * -s, 13.75 * -s), -10.6, -9.2, { tall: false, h: 2.0 });
   }
 
   // ---------------------------------------------------------------- posters
@@ -267,9 +272,9 @@ export function buildWorld(scene) {
   // ---------------------------------------------------------------- veranda
   const pillarXs = [-13.6, -10, -6, -2, 2, 6, 10, 13.6];
   for (const x of pillarXs) {
-    rbox(0.35, WALL_H, 0.35, M.cream, x, WALL_H / 2, 4.1, 0.05);
+    occ(rbox(0.35, WALL_H, 0.35, M.cream, x, WALL_H / 2, 4.1, 0.05));
     box(0.37, 1.0, 0.37, M.blue, x, 0.5, 4.1, { cast: false });
-    w2.addBox(x - 0.18, x + 0.18, 3.92, 4.28, { tall: false });
+    w2.addBox(x - 0.18, x + 0.18, 3.92, 4.28, { tall: false, h: WALL_H });
   }
   // Low wall with gaps for the steps
   const gaps = [[-9.2, -6.8], [-1, 1], [6.8, 9.2]];
@@ -300,8 +305,8 @@ export function buildWorld(scene) {
     const t = TX.wall("#3f8fc9").clone();
     t.repeat.set(Math.max(1, (maxX - minX + maxZ - minZ) / 3), 1);
     t.needsUpdate = true;
-    box(maxX - minX, 2.0, maxZ - minZ, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), (minX + maxX) / 2, 1.0, (minZ + maxZ) / 2);
-    w2.addBox(minX, maxX, minZ, maxZ, { tall: false });
+    occ(box(maxX - minX, 2.0, maxZ - minZ, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), (minX + maxX) / 2, 1.0, (minZ + maxZ) / 2));
+    w2.addBox(minX, maxX, minZ, maxZ, { tall: false, h: 2.0 });
   };
   yardWall(-20, -3, 21, 21.3);
   yardWall(3, 20, 21, 21.3);
@@ -310,15 +315,15 @@ export function buildWorld(scene) {
   yardWall(-20.3, -14, 4.2, 4.5);
   yardWall(14, 20.3, 4.2, 4.5);
   // Gate
-  for (const x of [-3, 3]) rbox(0.4, 2.4, 0.4, M.cream, x, 1.2, 21.15, 0.04);
+  for (const x of [-3, 3]) occ(rbox(0.4, 2.4, 0.4, M.cream, x, 1.2, 21.15, 0.04));
   for (let i = 0; i < 10; i++) box(0.04, 1.8, 0.04, M.metal, -2.7 + i * 0.6, 0.9, 21.1, { cast: false });
   box(6, 0.06, 0.06, M.metal, 0, 1.75, 21.1, { cast: false });
-  w2.addBox(-3, 3, 21, 21.3, { tall: false });
+  w2.addBox(-3, 3, 21, 21.3, { tall: false, h: 2.4 });
 
   // Flagpole with the school flag
   add(new THREE.CylinderGeometry(0.05, 0.06, 6, 8), M.white, -5, 3, 12);
   const flag = add(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshStandardMaterial({ map: TX.flag(), side: THREE.DoubleSide }), -4.4, 5.5, 12, { cast: true });
-  w2.addBox(-5.1, -4.9, 11.9, 12.1, { tall: false });
+  w2.addBox(-5.1, -4.9, 11.9, 12.1, { tall: false, h: 6 });
   // Painted white stones around the flag
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
@@ -328,10 +333,13 @@ export function buildWorld(scene) {
 
   // Big mango tree with a bench under it
   const tree = (x, z, s = 1) => {
-    add(new THREE.CylinderGeometry(0.28 * s, 0.4 * s, 2.6 * s, 10), M.bark, x, 1.3 * s, z);
+    occ(add(new THREE.CylinderGeometry(0.28 * s, 0.4 * s, 2.6 * s, 10), M.bark, x, 1.3 * s, z));
     const blobs = [[0, 3.4, 0, 1.6], [1.1, 3.0, 0.4, 1.1], [-1.0, 3.1, -0.3, 1.2], [0.2, 3.0, 1.0, 1.1], [-0.3, 3.2, -1.0, 1.1], [0.4, 4.1, 0.2, 1.0]];
-    blobs.forEach(([bx, by, bz, r], i) => add(new THREE.SphereGeometry(r * s, 14, 10), i % 2 ? M.leaf : M.leaf2, x + bx * s, by * s, z + bz * s));
-    w2.addBox(x - 0.4 * s, x + 0.4 * s, z - 0.4 * s, z + 0.4 * s, { tall: false });
+    // Each tree gets its own leaf materials so the camera can fade one canopy at a time
+    const leafA = M.leaf.clone();
+    const leafB = M.leaf2.clone();
+    blobs.forEach(([bx, by, bz, r], i) => fadeables.push(add(new THREE.SphereGeometry(r * s, 14, 10), i % 2 ? leafA : leafB, x + bx * s, by * s, z + bz * s)));
+    w2.addBox(x - 0.4 * s, x + 0.4 * s, z - 0.4 * s, z + 0.4 * s, { tall: false, h: 2.6 * s });
   };
   tree(9, 13, 1.1);
   tree(-15, 17, 0.9);
@@ -370,7 +378,10 @@ export function buildWorld(scene) {
     { x: 8, z: 11.5, zone: "yard" }, { x: -9, z: 9, zone: "yard" }, { x: 3, z: 8, zone: "yard" },
   ];
 
-  return { w2, occluders, fans, seats, itemSpots, deskTops, hangouts, flag };
+  // Areas with a ceiling or roof overhead (the camera stays under these)
+  const roofs = [{ minX: -14.3, maxX: 14.3, minZ: -11.3, maxZ: 4.45, y: WALL_H }];
+
+  return { w2, occluders, fadeables, roofs, fans, seats, itemSpots, deskTops, hangouts, flag };
 }
 
 export function addLights(scene) {

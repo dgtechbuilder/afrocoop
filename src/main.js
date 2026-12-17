@@ -6,6 +6,7 @@ import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { dist2d } from "./nav.js";
 import * as Sound from "./audio.js";
+import { FollowCamera } from "./camera.js";
 
 const PERIOD = 240; // seconds in one lesson period
 const NPC_COUNT = 30;
@@ -25,7 +26,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 120);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 120);
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -339,7 +340,18 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
 
-const cam = { yaw: 0, pitch: 0.18, dist: 4.3 };
+const cam = new FollowCamera(camera, {
+  occluders: W.occluders,
+  fadeables: W.fadeables,
+  world,
+  roofs: W.roofs,
+});
+// Mouse wheel zooms the camera in and out
+canvas.addEventListener("wheel", (e) => {
+  if (!game.running) return;
+  e.preventDefault();
+  cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom + Math.sign(e.deltaY) * 0.5));
+}, { passive: false });
 canvas.addEventListener("mousedown", (e) => {
   Sound.unlock();
   if (!game.running) return;
@@ -356,7 +368,7 @@ document.addEventListener("pointerlockchange", () => {
 document.addEventListener("mousemove", (e) => {
   if (document.pointerLockElement !== canvas) return;
   cam.yaw -= e.movementX * 0.0025;
-  cam.pitch = Math.max(-0.35, Math.min(0.75, cam.pitch + e.movementY * 0.002));
+  cam.pitch = Math.max(-0.45, Math.min(1.1, cam.pitch + e.movementY * 0.002));
 });
 
 function pause() {
@@ -463,6 +475,7 @@ function startGame(mode) {
     game.teachers.push(c);
   }
   cam.pitch = 0.2;
+  cam.reset();
 
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -712,8 +725,8 @@ function updatePlayer(dt) {
   // Camera turning with arrow keys (for players without a mouse)
   if (keys.has("ArrowLeft")) cam.yaw += dt * 2.2;
   if (keys.has("ArrowRight")) cam.yaw -= dt * 2.2;
-  if (keys.has("ArrowUp")) cam.pitch = Math.max(-0.35, cam.pitch - dt * 1.2);
-  if (keys.has("ArrowDown")) cam.pitch = Math.min(0.75, cam.pitch + dt * 1.2);
+  if (keys.has("ArrowUp")) cam.pitch = Math.max(-0.45, cam.pitch - dt * 1.2);
+  if (keys.has("ArrowDown")) cam.pitch = Math.min(1.1, cam.pitch + dt * 1.2);
 
   p.running = false;
   if (!game.playerFree() && !p.isPlayerTeacher) {
@@ -945,38 +958,19 @@ function updateCarried(c, dt) {
 }
 
 // ---------------------------------------------------------------- camera
-const camTarget = new THREE.Vector3();
-const camWant = new THREE.Vector3();
-const ray = new THREE.Raycaster();
+const focus = new THREE.Vector3();
 function updateCamera(dt) {
   const p = game.player;
   const s = p.root.scale.y;
   if (p.pose === "carried" || p.pose === "flying") {
-    camTarget.copy(p.root.position);
-    camTarget.y += 0.4;
+    focus.copy(p.root.position);
+    focus.y += 0.4;
   } else {
-    camTarget.set(p.x, (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
+    focus.set(p.x, (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
   }
-  // Shoulder offset to the right so the player doesn't block the crosshair
-  const rx = -Math.cos(cam.yaw) * 0.45;
-  const rz = Math.sin(cam.yaw) * 0.45;
-  camTarget.x += rx;
-  camTarget.z += rz;
-  const cp = Math.cos(cam.pitch);
-  const dir = new THREE.Vector3(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
-  camWant.copy(camTarget).addScaledVector(dir, -cam.dist);
-  // Keep the camera inside the room: pull it in when a wall is in the way
-  const origin = new THREE.Vector3(camTarget.x - rx, camTarget.y, camTarget.z - rz);
-  const toCam = camWant.clone().sub(origin);
-  const full = toCam.length();
-  ray.set(origin, toCam.normalize());
-  ray.far = full;
-  const hits = ray.intersectObjects(W.occluders, false);
-  if (hits.length) camWant.copy(origin).addScaledVector(toCam, Math.max(0.3, hits[0].distance - 0.3));
-  if (zoneOf(camWant.x, camWant.z) !== "yard") camWant.y = Math.min(camWant.y, WALL_H - 0.2);
-  camWant.y = Math.max(0.35, camWant.y);
-  camera.position.lerp(camWant, Math.min(1, dt * 14));
-  camera.lookAt(camTarget.x + dir.x * 4, camTarget.y + dir.y * 4, camTarget.z + dir.z * 4);
+  if (pressed.has("KeyC")) cam.shoulderPref *= -1;
+  const indoors = zoneOf(p.x, p.z) !== "yard";
+  cam.update(dt, focus, { indoors, chars: game.chars, self: p });
 }
 
 // ---------------------------------------------------------------- main loop
@@ -1004,6 +998,8 @@ function separate() {
       }
     }
   }
+  // Never let the crowd shove anyone into a wall or desk
+  for (const c of cs) if (c.pose === "stand" && !(c.brain && c.brain.state === "settle")) world.resolve(c, c.radius * 0.8);
 }
 
 function update(dt) {
@@ -1140,5 +1136,16 @@ window.__step = (n = 1, dt = 1 / 30) => {
 };
 window.__keys = { down: (k) => { keys.add(k); testPressed.add(k); }, up: (k) => keys.delete(k) };
 window.__cam = cam;
+// Is the player clearly visible from the camera? Used by the automated camera test.
+window.__camCheck = () => {
+  const p = camera.position;
+  const dir = focus.clone().sub(p);
+  const len = dir.length();
+  const r = new THREE.Raycaster(p.clone(), dir.normalize(), 0, Math.max(0, len - 0.05));
+  const hits = r.intersectObjects(W.occluders, false);
+  const inside = world.boxes.some((b) => (b.h || 0) > p.y && p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ);
+  const ceil = cam.ceilingAt(p.x, p.z);
+  return { blocked: hits.length > 0, inside, aboveCeiling: p.y > ceil, dist: +len.toFixed(2), y: +p.y.toFixed(2) };
+};
 
 requestAnimationFrame(frame);
