@@ -20,7 +20,10 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- renderer
 const canvas = $("view");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Phones and tablets: lighter pixel ratio so the 3D school stays smooth.
+const COARSE = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+const touch = { on: COARSE, fwd: 0, str: 0, mag: 0 };   // filled by touch.js (joystick)
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, COARSE ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -28,11 +31,16 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 120);
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // Tall (portrait) screens would otherwise see a narrow slice of the room, so widen the vertical FOV.
+  camera.fov = camera.aspect >= 1.2 ? 62 : Math.min(88, (2 * Math.atan(Math.tan((62 * Math.PI) / 360) * 1.25 / camera.aspect) * 180) / Math.PI);
   camera.updateProjectionMatrix();
 }
 window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", () => { resize(); setTimeout(resize, 200); setTimeout(resize, 600); });
+if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 resize();
 
 addLights(scene);
@@ -299,6 +307,10 @@ function banner(text, sub = "", t = 1.8) {
 }
 function prompt(text) {
   const el = $("prompt");
+  if (text && touch.on) {
+    // keyboard hints become button hints on touch screens
+    text = text.replace(/^E: /, "USE: ").replace(/^Click or F: /, "THROW: ").replace(/^Q: /, "SHOVE: ").replace(/^Hold R: /, "Hold DRUM: ").replace(/ \(R\)$/, "");
+  }
   if (text) {
     el.textContent = text;
     el.classList.add("show");
@@ -321,7 +333,7 @@ function updateHUD() {
   } else {
     $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS OUT</div><div class="big">${game.caughtCount} / ${TROUBLEMAKERS}</div>` +
       `<div class="label">Wrong grabs: ${game.stats.wrong || 0}</div>`;
-    $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : "Ready (R)"}</div>`;
+    $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : "Ready (R)")}</div>`;
     $("chaos-fill").style.width = game.chaos + "%";
     $("vignette").style.opacity = game.chaos > 70 ? (game.chaos - 70) / 40 : 0;
   }
@@ -354,7 +366,7 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 canvas.addEventListener("mousedown", (e) => {
   Sound.unlock();
-  if (!game.running) return;
+  if (!game.running || touch.on) return;
   if (document.pointerLockElement !== canvas) {
     canvas.requestPointerLock?.();
     if (game.paused) resume();
@@ -383,8 +395,10 @@ function resume() {
 $("pause").addEventListener("click", (e) => {
   if (e.target.id === "quit") return;
   resume();
-  canvas.requestPointerLock?.();
+  if (!touch.on) canvas.requestPointerLock?.();
 });
+// Leaving the tab or app (phone call, app switch) pauses the lesson.
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
 // ---------------------------------------------------------------- characters
 function spawnChar(look, x, z) {
@@ -422,7 +436,8 @@ const TEACHERS = [
 function startGame(mode) {
   clearGame();
   game.mode = mode;
-  document.body.className = "mode-" + mode;
+  document.body.classList.remove("mode-student", "mode-teacher");
+  document.body.classList.add("mode-" + mode);
   $("chaos-wrap").classList.toggle("hidden", mode !== "teacher");
   $("crosshair").classList.toggle("hidden", mode !== "student");
 
@@ -486,13 +501,13 @@ function startGame(mode) {
   Sound.startAmbience();
   Sound.play("bell");
   banner(mode === "student" ? "Lesson starts!" : "You're on duty!", mode === "student" ? "Cause chaos. Don't get caught." : "Find the 3 troublemakers.", 2.6);
-  canvas.requestPointerLock?.();
+  if (!touch.on) canvas.requestPointerLock?.();
 }
 
 function endGame(title, sub) {
   game.over = true;
   game.running = false;
-  document.exitPointerLock?.();
+  if (document.exitPointerLock) document.exitPointerLock();
   Sound.stopAmbience();
   $("end-title").textContent = title;
   $("end-sub").textContent = sub;
@@ -734,8 +749,9 @@ function updatePlayer(dt) {
     return;
   }
 
-  const fwd = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
-  const str = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+  const stick = touch.on && touch.mag > 0;
+  const fwd = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0) + (stick ? touch.fwd : 0);
+  const str = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + (stick ? touch.str : 0);
   const fx = Math.sin(cam.yaw);
   const fz = Math.cos(cam.yaw);
   let mx = fx * fwd - fz * str;
@@ -747,7 +763,7 @@ function updatePlayer(dt) {
   if (m > 0 && p.pose === "stand") {
     mx /= m;
     mz /= m;
-    const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const run = keys.has("ShiftLeft") || keys.has("ShiftRight") || (stick && touch.mag > 0.88);
     let speed = run ? 3.5 : 1.45;
     if (game.playerCarrying) speed = run ? 2.2 : 1.4;
     p.x += mx * speed * dt;
@@ -1147,5 +1163,7 @@ window.__camCheck = () => {
   const ceil = cam.ceilingAt(p.x, p.z);
   return { blocked: hits.length > 0, inside, aboveCeiling: p.y > ceil, dist: +len.toFixed(2), y: +p.y.toFixed(2) };
 };
+// Hooks for touch.js (on-screen controls)
+window.__ctl = { keys, pressed, cam, game, touch, pause, resume, toMenu, Sound, prompt };
 
 requestAnimationFrame(frame);

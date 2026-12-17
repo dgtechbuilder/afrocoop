@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#9fd3f5">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Noise Makers</title>
-  <meta name="claude:search" content="A 3D browser game set in a bright African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd, or as a teacher who spots hidden troublemakers and carries them out to the yard. Chunky cartoon characters in blue-and-white uniforms, third-person camera.">
+  <meta name="claude:search" content="A 3D browser game set in a bright African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd, or as a teacher who spots hidden troublemakers and carries them out to the yard. Chunky cartoon characters in blue-and-white uniforms, third-person camera. Plays with keyboard and mouse, or with a touch joystick and buttons on a phone.">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     {
@@ -46,13 +48,19 @@
           <span class="role-text">Three troublemakers are hiding in the crowd. Watch who acts up and who everyone turns to look at, grab the culprits and carry them out to the yard before the chaos boils over.</span>
         </button>
       </div>
+      <div class="touch-help">
+        <b>Touch controls:</b> left thumb moves (push to the edge to run) · drag anywhere else to look around ·
+        <span class="student-only-menu"><b>USE</b> sits or grabs, <b>THROW</b>, <b>SHOVE</b>, hold <b>DRUM</b>.</span>
+        As a teacher you get <b>USE</b> to grab and throw out, and <b>SHOUT</b> to calm the class.
+      </div>
+      <p class="touch-tip">Tip: turn your phone sideways for a wider view.</p>
       <div class="controls">
         <div><b>WASD</b> move</div><div><b>Mouse</b> look (click to capture)</div><div><b>Shift</b> run</div>
         <div><b>E</b> pick up, sit, grab</div><div><b>Click / F</b> throw</div><div><b>Q</b> shove</div>
         <div><b>Hold R</b> drum on desk</div><div><b>Arrow keys</b> turn camera</div><div><b>Esc</b> pause</div>
         <div><b>Mouse wheel</b> zoom camera</div><div><b>C</b> swap camera shoulder</div>
       </div>
-      <p class="note">Solo version: the other students and teachers are played by the computer. Online students-vs-teachers is next.</p>
+      <p class="note"><span class="kb"></span>Solo version: the other students and teachers are played by the computer. Online students-vs-teachers is next.</p>
       <div class="kente"></div>
     </div>
   </div>
@@ -60,7 +68,8 @@
   <div id="pause" class="screen hidden">
     <div class="card small">
       <h2>Paused</h2>
-      <p>Click to carry on.</p>
+      <p class="kb-only">Click to carry on.</p>
+      <p class="touch-only">Tap anywhere to carry on.</p>
       <button id="quit" class="ghost">Back to menu</button>
     </div>
   </div>
@@ -79,6 +88,19 @@
     </div>
   </div>
 
+  <div id="touch-ui">
+    <div id="t-look"></div>
+    <div id="t-stick"></div>
+    <div id="t-base"><div id="t-knob"></div></div>
+    <button class="t-btn" id="t-use" type="button">USE</button>
+    <button class="t-btn student-only" id="t-throw" type="button">THROW</button>
+    <button class="t-btn student-only" id="t-drum" type="button">DRUM<br>(hold)</button>
+    <button class="t-btn student-only" id="t-shove" type="button">SHOVE</button>
+    <button class="t-btn teacher-only" id="t-shout" type="button">SHOUT</button>
+    <button class="t-btn" id="t-pause" type="button" aria-label="Pause">&#10074;&#10074;</button>
+  </div>
+
   <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/touch.js"></script>
 </body>
 </html>
