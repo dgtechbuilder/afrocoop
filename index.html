@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Noise Makers</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="overlay-layer"></div>
+
+  <div id="hud" class="hidden">
+    <div id="hud-left" class="panel"></div>
+    <div id="hud-center" class="panel"><div id="clock">4:00</div><div id="chaos-wrap" class="hidden"><div id="chaos-label">CLASS CHAOS</div><div id="chaos-bar"><div id="chaos-fill"></div></div></div></div>
+    <div id="hud-right" class="panel"></div>
+    <div id="crosshair"></div>
+    <div id="prompt"></div>
+    <div id="banner"></div>
+    <div id="vignette"></div>
+    <div id="help">WASD move · Mouse look · Shift run · E interact · <span class="student-only">Click/F throw · Q shove · Hold R drum</span><span class="teacher-only">R shout "Silence!"</span> · M mute · Esc pause</div>
+  </div>
+
+  <div id="menu" class="screen">
+    <div class="card">
+      <div class="kente"></div>
+      <h1>NOISE MAKERS</h1>
+      <p class="tag">Cause chaos at Umoja Day School. Don't get your name on the board.</p>
+      <div class="roles">
+        <button id="play-student" class="role">
+          <span class="role-title">Play as a Student</span>
+          <span class="role-text">Blend in with your classmates. Throw paper, drum on desks and shove friends for points, but only when no teacher is looking. Get caught three times and you're sent home.</span>
+        </button>
+        <button id="play-teacher" class="role">
+          <span class="role-title">Play as a Teacher</span>
+          <span class="role-text">Three troublemakers are hiding in the crowd. Watch who acts up and who everyone turns to look at, grab the culprits and carry them out to the yard before the chaos boils over.</span>
+        </button>
+      </div>
+      <div class="controls">
+        <div><b>WASD</b> move</div><div><b>Mouse</b> look (click to capture)</div><div><b>Shift</b> run</div>
+        <div><b>E</b> pick up, sit, grab</div><div><b>Click / F</b> throw</div><div><b>Q</b> shove</div>
+        <div><b>Hold R</b> drum on desk</div><div><b>Arrow keys</b> turn camera</div><div><b>Esc</b> pause</div>
+      </div>
+      <p class="note">Solo version: the other students and teachers are played by the computer. Online students-vs-teachers is next.</p>
+      <div class="kente"></div>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="card small">
+      <h2>Paused</h2>
+      <p>Click to carry on.</p>
+      <button id="quit" class="ghost">Back to menu</button>
+    </div>
+  </div>
+
+  <div id="end" class="screen hidden">
+    <div class="card small">
+      <div class="kente"></div>
+      <h2 id="end-title"></h2>
+      <p id="end-sub"></p>
+      <div id="end-stats"></div>
+      <div class="end-buttons">
+        <button id="again">Play again</button>
+        <button id="to-menu" class="ghost">Menu</button>
+      </div>
+      <div class="kente"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
