@@ -12,6 +12,52 @@ function setTouch(on) {
   if (!on) { touch.fwd = touch.str = touch.mag = 0; keys.delete("KeyR"); }
 }
 setTouch(touch.on);
+
+// ---- controllers (pad.js): both sticks, buttons, menus and pause, fed into the same objects as everything else
+const HELP = $("help").innerHTML, held = new Set();
+const hold = (code, down) => { if (down && !held.has(code)) { held.add(code); keys.add(code); } else if (!down && held.delete(code)) keys.delete(code); };
+const drop = () => { for (const k of [...held]) hold(k, false); touch.fwd = touch.str = touch.mag = 0; };
+const shown = (id) => !$(id).classList.contains("hidden");
+const { resume } = window.__ctl;
+Pad.init({
+  menu: () => (shown("pause") ? $("pause") : shown("end") ? $("end") : shown("menu") ? $("menu") : null),
+  first: ["#resume", "#again", "#play-student"],
+  onback() { if (shown("pause")) resume(); },
+  onstart(root) { if (shown("pause")) resume(); else Pad.nav.go(root); },
+  onlost() { drop(); pause(); if (!Pad.list.length && matchMedia("(pointer: coarse)").matches) setTouch(true); },
+  onpanel(open) { if (open) { drop(); pause(); } },
+  onmode(on) {
+    drop();
+    if (on) { setTouch(false); Sound.unlock(); }
+    const n = Pad.name;
+    $("help").innerHTML = on ? `Left stick move (push fully to run) · Right stick look · ${n(0)} interact · <span class="student-only">${n(2)} throw · ${n(1)} shove · Hold ${n(3)} drum</span><span class="teacher-only">${n(3)} shout "Silence!"</span> · ${n(9)} pause` : HELP;
+  },
+  rows: [["Move (push fully to run)", "Left stick", "WASD, Shift to run"], ["Look around", "Right stick", "Mouse or arrow keys"], ["Pick up, sit, grab, throw out", "{0}", "E"], ["Student: throw", "{2} or {7}", "Click or F"], ["Student: shove", "{1}", "Q"],
+    ["Student: drum. Teacher: shout", "{3} (hold to drum)", "R (hold to drum)"], ["Swap camera shoulder", "{4}", "C"], ["Zoom camera", "D-pad up / down", "Mouse wheel"], ["Sound on or off", "{11}", "M"], ["Pause", "{9}", "Esc"], ["This list", "{8}", "F2"]],
+  frame(list, dt, root) {
+    if (!list.length) return;
+    if (root || !game.running || game.over || game.paused) { if (held.size || (Pad.active && touch.mag)) drop(); return; }
+    let lx = 0, ly = 0, rx = 0, ry = 0, run = false, act = false;
+    const hit = (i) => list.some((p) => p.hit[i]), on = (i) => list.some((p) => p.held[i]);
+    for (const p of list) { lx += p.lx + (p.held[15] ? 1 : 0) - (p.held[14] ? 1 : 0); ly += p.ly; rx += p.rx; ry += p.ry; run = run || p.held[10] || p.held[6]; act = act || p.held[3]; }
+    if (hit(9)) { drop(); pause(); return; }
+    if (Pad.active) {
+      const m = Math.min(1, Math.hypot(lx, ly));
+      touch.str = lx; touch.fwd = -ly; touch.mag = m > 0.05 ? m : 0;
+      cam.yaw -= Math.sign(rx) * Math.pow(Math.min(1, Math.abs(rx)), 1.6) * 3.1 * dt;
+      cam.pitch = Math.max(-0.45, Math.min(1.1, cam.pitch + Math.sign(ry) * Math.pow(Math.min(1, Math.abs(ry)), 1.6) * 1.9 * dt));
+      const z = (on(13) ? 1 : 0) - (on(12) ? 1 : 0);
+      if (z) cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom + z * 3 * dt));
+    }
+    hold("KeyR", act); hold("ShiftLeft", run);
+    if (hit(0)) pressed.add("KeyE");
+    if (hit(2) || hit(7)) pressed.add("KeyF");
+    if (hit(1)) pressed.add("KeyQ");
+    if (hit(3)) pressed.add("KeyR");
+    if (hit(4)) pressed.add("KeyC");
+    if (hit(11)) pressed.add("KeyM");
+  },
+});
 window.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && !touch.on) setTouch(true); }, true);
 window.addEventListener("keydown", (e) => { if (e.isTrusted && touch.on && /^(Key[WASDEFQRM]|Arrow|Shift)/.test(e.code)) setTouch(false); }, true);
 

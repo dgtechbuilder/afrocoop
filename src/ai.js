@@ -375,6 +375,8 @@ export class TeacherBrain {
       this.detection = Math.max(0, this.detection - dt * 0.5);
     }
 
+    this.watchRivals(dt);
+
     if (this.moving) {
       const done = ch.followPath(dt, this.speed, this.ghost ? null : g.world);
       if (done) {
@@ -472,6 +474,26 @@ export class TeacherBrain {
         break;
       default:
         break;
+    }
+  }
+
+  // The AI players (rivals.js) are watched by exactly the same rules as the human player.
+  watchRivals(dt) {
+    const g = this.game;
+    if (g.mode !== "student" || this.busy) return;
+    if (!this.suspects) this.suspects = new Map();
+    for (const r of g.rivals) {
+      const b = r.brain;
+      let k = this.suspects.get(r) || 0;
+      if (!b.free) { this.suspects.set(r, 0); continue; }
+      const sees = this.canSee(r);
+      const d = dist2d(this.ch.x, this.ch.z, r.x, r.z);
+      let rate = 0;
+      if (sees && r.actingUntil > g.now) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
+      else if (sees && r.running && !g.chaosNearby(r.x, r.z, r)) rate = 0.6;
+      k = rate > 0 ? k + rate * dt : Math.max(0, k - dt * 0.25);
+      this.suspects.set(r, k >= 1 ? 0 : k);
+      if (k >= 1) { g.rivalCaught(r, this); this.startChase(r); return; }
     }
   }
 

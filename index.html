@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#9fd3f5">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Noise Makers</title>
-  <meta name="claude:search" content="A 3D browser game set in a bright African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd, or as a teacher who spots hidden troublemakers and carries them out to the yard. Chunky cartoon characters in blue-and-white uniforms, third-person camera. Plays with keyboard and mouse, or with a touch joystick and buttons on a phone.">
+  <meta name="claude:search" content="A 3D browser game set in a bright African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd and racing three named AI players for points, or as a teacher who, with an AI partner teacher, spots hidden AI troublemakers and carries them out to the yard. Chunky cartoon characters in blue-and-white uniforms, third-person camera. Plays with keyboard and mouse, with a touch joystick on a phone, or with a game controller (Xbox, PlayStation, Switch, 8BitDo, clip-on).">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     {
@@ -26,6 +26,8 @@
     <div id="hud-left" class="panel"></div>
     <div id="hud-center" class="panel"><div id="clock">4:00</div><div id="chaos-wrap" class="hidden"><div id="chaos-label">CLASS CHAOS</div><div id="chaos-bar"><div id="chaos-fill"></div></div></div></div>
     <div id="hud-right" class="panel"></div>
+    <div id="board" class="hidden"></div>
+    <div id="chat"></div>
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="banner"></div>
@@ -41,11 +43,11 @@
       <div class="roles">
         <button id="play-student" class="role">
           <span class="role-title">Play as a Student</span>
-          <span class="role-text">Blend in with your classmates. Throw paper, drum on desks and shove friends for points, but only when no teacher is looking. Get caught three times and you're sent home.</span>
+          <span class="role-text">Blend in with your classmates. Throw paper, drum on desks and shove friends for points, but only when no teacher is looking. Three AI players are after the same points, by the same rules. Get caught three times and you're sent home.</span>
         </button>
         <button id="play-teacher" class="role">
           <span class="role-title">Play as a Teacher</span>
-          <span class="role-text">Three troublemakers are hiding in the crowd. Watch who acts up and who everyone turns to look at, grab the culprits and carry them out to the yard before the chaos boils over.</span>
+          <span class="role-text">Three AI players are hiding in the crowd. They watch where you look and cover for each other. Watch who acts up and who everyone turns to look at, listen to Mrs. Wanjiru's tips, grab the culprits and carry them out to the yard before the chaos boils over.</span>
         </button>
       </div>
       <div class="touch-help">
@@ -58,9 +60,9 @@
         <div><b>WASD</b> move</div><div><b>Mouse</b> look (click to capture)</div><div><b>Shift</b> run</div>
         <div><b>E</b> pick up, sit, grab</div><div><b>Click / F</b> throw</div><div><b>Q</b> shove</div>
         <div><b>Hold R</b> drum on desk</div><div><b>Arrow keys</b> turn camera</div><div><b>Esc</b> pause</div>
-        <div><b>Mouse wheel</b> zoom camera</div><div><b>C</b> swap camera shoulder</div>
+        <div><b>Mouse wheel</b> zoom camera</div><div><b>C</b> swap camera shoulder</div><div><b>Controller</b> plug in, press a button</div><div><b>F2</b> all controls</div>
       </div>
-      <p class="note"><span class="kb"></span>Solo version: the other students and teachers are played by the computer. Online students-vs-teachers is next.</p>
+      <p class="note"><span class="kb"></span>Solo version: every other player, student and teacher is AI. Online students-vs-teachers is next.</p>
       <div class="kente"></div>
     </div>
   </div>
@@ -68,8 +70,9 @@
   <div id="pause" class="screen hidden">
     <div class="card small">
       <h2>Paused</h2>
-      <p class="kb-only">Click to carry on.</p>
+      <p class="kb-only">Click, or press your controller's start button, to carry on.</p>
       <p class="touch-only">Tap anywhere to carry on.</p>
+      <button id="resume">Carry on</button>
       <button id="quit" class="ghost">Back to menu</button>
     </div>
   </div>
@@ -100,6 +103,7 @@
     <button class="t-btn" id="t-pause" type="button" aria-label="Pause">&#10074;&#10074;</button>
   </div>
 
+  <script src="src/pad.js"></script>
   <script type="module" src="src/main.js"></script>
   <script type="module" src="src/touch.js"></script>
 </body>
