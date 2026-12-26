@@ -67,3 +67,9 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `vendor/three/`: a copy of Three.js r187 (MIT licence), so the game runs without a CDN
 
 All art and sound are generated in code, so there are no asset files to manage.
+
+## Game controllers
+
+Connect a controller and press any button: Xbox, PlayStation, Nintendo Switch, 8BitDo and other USB pads, and clip-on phone
+controllers all work, with the right button names on screen. Select (or F2) lists the controls and sets up a controller whose
+buttons come out mixed up. Keyboard and touch still work, and the game pauses if a controller drops out. `src/pad.js` reads the controllers.

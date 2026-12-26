@@ -218,3 +218,30 @@ body.touch.mode-teacher #prompt { top: calc(92px + env(safe-area-inset-top)); }
 .touch-only { display: none; }
 body.touch .touch-only { display: block; }
 body.touch .kb-only { display: none; }
+
+/* ---------- AI players: names, standings and chat ---------- */
+.nametag { position: absolute; transform: translate(-50%, -100%); font-weight: 800; font-size: 13px; line-height: 1; padding: 3px 7px; border-radius: 9px; background: rgba(255,255,255,.88); white-space: nowrap; pointer-events: none; }
+#board { position: absolute; left: 14px; top: 124px; width: 190px; padding: 6px 10px; border-radius: 12px; background: rgba(255,255,255,.86); color: #1d3557; font-size: 13px; line-height: 1.5; pointer-events: none; }
+#board.hidden { display: none; }
+#board div, .final div { display: flex; justify-content: space-between; gap: 8px; }
+#board b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board .me, .final .me { background: rgba(255,211,107,.55); border-radius: 6px; }
+#board .gone { opacity: .5; text-decoration: line-through; }
+#chat { position: absolute; left: 14px; top: 232px; max-width: 270px; display: grid; gap: 4px; justify-items: start; pointer-events: none; }
+#chat div { background: rgba(255,255,255,.9); color: #1d3557; border-radius: 10px; padding: 4px 9px; font-size: 14px; line-height: 1.3; }
+#chat .note { background: rgba(29,53,87,.78); color: #fff; }
+.final { display: grid; gap: 3px; margin: 0 auto 10px; max-width: 300px; text-align: left; }
+.final div { padding: 3px 8px; }
+.final b { flex: 1; } .final i { font-style: normal; font-weight: 600; font-size: 12px; opacity: .65; }
+@media (max-width: 760px), (max-height: 480px) {
+  #board { left: calc(8px + env(safe-area-inset-left)); top: calc(76px + env(safe-area-inset-top)); width: 136px; padding: 4px 7px; font-size: 11px; line-height: 1.4; }
+  #chat { left: calc(8px + env(safe-area-inset-left)); top: calc(152px + env(safe-area-inset-top)); max-width: 200px; }
+  #chat div { font-size: 12px; padding: 3px 7px; }
+  .nametag { font-size: 11px; padding: 2px 5px; }
+}
+@media (max-height: 420px) and (min-width: 560px) { #chat { top: calc(152px + env(safe-area-inset-top)); } #chat div:not(:last-child) { display: none; } }
+@media (max-width: 559px) { #board { top: calc(112px + env(safe-area-inset-top)); } #chat { top: calc(190px + env(safe-area-inset-top)); } }
+@media (max-height: 420px) { .final { grid-template-columns: 1fr 1fr; max-width: 420px; font-size: 14px; } }
+
+#resume { margin-right: 12px; }
+#pause .card { padding-bottom: 20px; }

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { buildWorld, addLights, zoneOf, YARD_THROW, WALL_H } from "./world.js";
 import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
+import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
 import { dist2d } from "./nav.js";
 import * as Sound from "./audio.js";
 import { FollowCamera } from "./camera.js";
@@ -12,6 +13,7 @@ const PERIOD = 240; // seconds in one lesson period
 const NPC_COUNT = 30;
 const MAX_STRIKES = 3;
 const TROUBLEMAKERS = 3;
+const RIVALS = 3; // AI players competing with you when you play a student
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -77,6 +79,8 @@ const game = {
   world,
   seats: W.seats,
   hangouts: W.hangouts,
+  items,
+  rivals: [],
   events: [],
   noises: [],
   now: 0,
@@ -115,11 +119,11 @@ const game = {
   addChaos(n) {
     if (game.mode === "teacher") game.chaos = Math.min(100, game.chaos + n);
   },
-  chaosNearby(x, z) {
+  chaosNearby(x, z, self = game.player) {
     for (let i = game.events.length - 1; i >= 0; i--) {
       const e = game.events[i];
       if (game.now - e.t > 3.5) break;
-      if (e.actor !== game.player && dist2d(x, z, e.x, e.z) < 7) return true;
+      if (e.actor !== self && dist2d(x, z, e.x, e.z) < 7) return true;
     }
     return false;
   },
@@ -156,6 +160,8 @@ const game = {
     victim.z += Math.cos(a) * 0.7;
     world.resolve(victim, victim.radius);
     if (victim.brain && victim.brain.onHit) victim.brain.onHit("shove");
+    if (victim.brain && victim.brain.rival) victim.brain.wronged(actor);
+    if (victim === game.player && !victim.seat) victim.play("stumble", 0.4);
     game.chaosEvent(actor, victim.x, victim.z, "shove");
     game.noise(actor, victim.x, victim.z, 0.6);
     if (actor.brain && actor.brain.troublemaker) game.addChaos(3);
@@ -169,6 +175,34 @@ const game = {
     const vel = new THREE.Vector3((to.x - from.x) / t, (to.y - from.y) / t + 4.9 * t, (to.z - from.z) / t);
     spawnProjectile(actor, "paper", from, vel);
   },
+  // ---- AI players (rivals.js)
+  chat(who, text) { chatLine(who.name, who.color, text); if (who.ch) game.say(who.ch, text, 2); },
+  popAt(ch, text, color) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z) < 16) pop(ch.x, 1.9, ch.z, text, color); },
+  bang(ch) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z) < 9) Sound.play("bang"); },
+  takeItem(ch, it) {
+    it.available = false; it.mesh.visible = false; it.respawn = 18;
+    const mesh = itemMesh(it.kind);
+    mesh.position.set(0, -0.02, 0.05);
+    ch.handR.add(mesh);
+    return { kind: it.kind, mesh };
+  },
+  dropItem(h) { h.mesh.removeFromParent(); },
+  rivalThrow(ch, target, held, spread) {
+    held.mesh.removeFromParent();
+    ch.play("throw", 0.45);
+    const from = handPos(ch);
+    from.y = Math.max(from.y, 1);
+    const t = Math.max(0.25, Math.hypot(target.x - from.x, target.z - from.z) / 11.5);
+    const lead = target.pose === "stand" ? t * (target.speedNow || 0) * 0.7 : 0;
+    const tx = target.x + Math.sin(target.yaw) * lead + rand(-spread, spread), tz = target.z + Math.cos(target.yaw) * lead + rand(-spread, spread);
+    const vel = new THREE.Vector3((tx - from.x) / t, (1 + rand(-spread, spread) * 0.5 - from.y) / t + 4.9 * t, (tz - from.z) / t);
+    spawnProjectile(ch, held.kind, from, vel);
+  },
+  rivalCaught(r, teacherBrain) {
+    r.brain.caught(teacherBrain);
+    if (dist2d(r.x, r.z, game.player.x, game.player.z) < 14) Sound.play("whistle");
+    chatLine("", "#1d3557", `${teacherBrain.name} caught ${r.brain.name}`);
+  },
   caught(p, teacherBrain) {
     game.playerCaughtBy = teacherBrain;
     Sound.play("whistle");
@@ -179,6 +213,8 @@ const game = {
     p.play("cheer", 10); // hands up
     game.combo = 0;
     for (const t of game.teachers) if (t.brain !== teacherBrain) t.brain.detection = 0;
+    const mocker = game.rivals.find((r) => r.brain.free && Math.random() < r.brain.p.chat * 0.6);
+    if (mocker) setTimeout(() => { if (game.running) chatLine(mocker.brain.name, mocker.brain.color, talkLine("youCaught")); }, 900);
   },
   pickUp(carrier, target) {
     if (target.brain && target.brain.seat) target.brain.standUp();
@@ -248,7 +284,7 @@ function updateOverlays(dt) {
       continue;
     }
     c.headPos(headTmp);
-    headTmp.y += 0.55 * c.root.scale.y;
+    headTmp.y += (c.brain && c.brain.rival ? 0.85 : 0.55) * c.root.scale.y; // leave room for an AI player's name
     const s = project(headTmp);
     const far = camera.position.distanceTo(headTmp) > 22;
     const show = s.visible && !far && canCameraSee(c.x, c.z);
@@ -269,6 +305,22 @@ function updateOverlays(dt) {
       p.el.remove();
       pops.splice(i, 1);
     }
+  }
+  // Names over the AI players' heads
+  for (const r of game.rivals) {
+    if (!r.tag) {
+      r.tag = document.createElement("div");
+      r.tag.className = "nametag";
+      r.tag.textContent = r.brain.name;
+      r.tag.style.color = r.brain.color;
+      layer.appendChild(r.tag);
+    }
+    r.headPos(headTmp);
+    headTmp.y += 0.34 * r.root.scale.y;
+    const s = project(headTmp);
+    const show = s.visible && camera.position.distanceTo(headTmp) < 18 && canCameraSee(r.x, r.z);
+    r.tag.style.display = show ? "block" : "none";
+    if (show) { r.tag.style.left = s.x + "px"; r.tag.style.top = s.y + "px"; }
   }
   // Teacher eyes: shows when a teacher can see you, and fills red as they notice you misbehaving.
   for (const t of game.teachers) {
@@ -299,6 +351,26 @@ function clearOverlays() {
 }
 
 // ---------------------------------------------------------------- HUD
+// Chat from the AI players: three lines at most, each fades after a few seconds
+function chatLine(name, color, text) {
+  const el = document.createElement("div");
+  if (name) { const b = document.createElement("b"); b.style.color = color; b.textContent = name; el.append(b, " " + text); }
+  else { el.className = "note"; el.textContent = text; }
+  const box = $("chat");
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => el.remove(), 5500);
+}
+const ORD = ["", "1st", "2nd", "3rd", "4th"];
+function standings() {
+  return [{ name: "You", color: "#1d3557", score: game.score, strikes: game.strikes, me: true }]
+    .concat(game.rivals.map((r) => ({ name: r.brain.name, color: r.brain.color, score: r.brain.score, strikes: r.brain.strikes, gone: r.brain.gone })))
+    .sort((a, b) => b.score - a.score);
+}
+function updateBoard() {
+  if (game.mode !== "student") return;
+  $("board").innerHTML = standings().map((r) => `<div class="${r.me ? "me" : ""}${r.gone ? " gone" : ""}"><b style="color:${r.color}">${r.name}</b><span>${r.strikes ? "✗".repeat(r.strikes) + " " : ""}${Math.floor(r.score)}</span></div>`).join("");
+}
 let bannerT = 0;
 function banner(text, sub = "", t = 1.8) {
   $("banner").innerHTML = text + (sub ? `<span class="sub">${sub}</span>` : "");
@@ -311,6 +383,10 @@ function prompt(text) {
     // keyboard hints become button hints on touch screens
     text = text.replace(/^E: /, "USE: ").replace(/^Click or F: /, "THROW: ").replace(/^Q: /, "SHOVE: ").replace(/^Hold R: /, "Hold DRUM: ").replace(/ \(R\)$/, "");
   }
+  if (text && window.Pad?.active) {
+    const n = (i) => Pad.name(i) + ": ";
+    text = text.replace(/^E: /, n(0)).replace(/^Click or F: /, n(2)).replace(/^Q: /, n(1)).replace(/^Hold R: /, "Hold " + n(3));
+  }
   if (text) {
     el.textContent = text;
     el.classList.add("show");
@@ -322,6 +398,7 @@ function fmtTime(s) {
 }
 function updateHUD() {
   $("clock").textContent = fmtTime(PERIOD - game.elapsed);
+  if (game.now - (game.boardT || 0) > 0.4) { game.boardT = game.now; updateBoard(); }
   if (game.mode === "student") {
     const mult = comboMult();
     $("hud-left").innerHTML = `<div class="label">CHAOS POINTS</div><div class="big">${Math.floor(game.score)}</div>` +
@@ -333,7 +410,7 @@ function updateHUD() {
   } else {
     $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS OUT</div><div class="big">${game.caughtCount} / ${TROUBLEMAKERS}</div>` +
       `<div class="label">Wrong grabs: ${game.stats.wrong || 0}</div>`;
-    $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : "Ready (R)")}</div>`;
+    $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : `Ready (${window.Pad?.active ? Pad.name(3) : "R"})`)}</div>`;
     $("chaos-fill").style.width = game.chaos + "%";
     $("vignette").style.opacity = game.chaos > 70 ? (game.chaos - 70) / 40 : 0;
   }
@@ -395,7 +472,7 @@ function resume() {
 $("pause").addEventListener("click", (e) => {
   if (e.target.id === "quit") return;
   resume();
-  if (!touch.on) canvas.requestPointerLock?.();
+  if (!touch.on && !window.Pad?.active) canvas.requestPointerLock?.();
 });
 // Leaving the tab or app (phone call, app switch) pauses the lesson.
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
@@ -419,12 +496,13 @@ function clearGame() {
   for (const it of items) { it.available = true; it.mesh.visible = true; }
   if (game.held) { game.held.mesh.removeFromParent(); }
   Object.assign(game, {
-    chars: [], students: [], teachers: [], projectiles: [], events: [], noises: [],
+    chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0 }, over: false, bellRung: false,
   });
   clearOverlays();
+  $("chat").innerHTML = "";
 }
 
 const TEACHERS = [
@@ -445,9 +523,12 @@ function startGame(mode) {
   const seats = [...game.seats].sort(() => Math.random() - 0.5);
   const troubleIdx = new Set();
   if (mode === "teacher") while (troubleIdx.size < TROUBLEMAKERS) troubleIdx.add(Math.floor(Math.random() * NPC_COUNT));
+  const cast = [...CAST].sort(() => Math.random() - 0.5);
   for (let i = 0; i < NPC_COUNT; i++) {
     const c = spawnChar(randomStudentLook(), 0, 0);
-    c.brain = new StudentBrain(c, game, { troublemaker: troubleIdx.has(i) });
+    if (troubleIdx.has(i)) c.brain = new HiderBrain(c, game, cast.pop());
+    else if (mode === "student" && i < RIVALS) { c.brain = new RivalBrain(c, game, cast.pop()); game.rivals.push(c); }
+    else c.brain = new StudentBrain(c, game);
     game.students.push(c);
     if (i < 22) c.brain.sitAt(seats.pop());
     else {
@@ -485,12 +566,19 @@ function startGame(mode) {
     // A second, computer-run teacher keeps room B in order
     const t2 = TEACHERS[1];
     const c = spawnChar(teacherLook(t2.look), 0, 0);
-    c.brain = new TeacherBrain(c, game, { room: t2.room, name: t2.name });
+    c.brain = new PartnerBrain(c, game, { room: t2.room, name: t2.name });
     c.setPosition(c.brain.boardSpot.x, c.brain.boardSpot.z);
     game.teachers.push(c);
   }
   cam.pitch = 0.2;
   cam.reset();
+  $("board").classList.toggle("hidden", mode !== "student");
+  updateBoard();
+  if (mode === "student") {
+    const r = pick(game.rivals).brain;
+    chatLine("", "", `${game.rivals.map((x) => x.brain.name).join(", ")} (AI players) joined`);
+    setTimeout(() => { if (game.running) chatLine(r.name, r.color, talkLine("start")); }, 1800);
+  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Room B and call out what I see. Three AI players are hiding.");
 
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -501,7 +589,7 @@ function startGame(mode) {
   Sound.startAmbience();
   Sound.play("bell");
   banner(mode === "student" ? "Lesson starts!" : "You're on duty!", mode === "student" ? "Cause chaos. Don't get caught." : "Find the 3 troublemakers.", 2.6);
-  if (!touch.on) canvas.requestPointerLock?.();
+  if (!touch.on && !window.Pad?.active) canvas.requestPointerLock?.();
 }
 
 function endGame(title, sub) {
@@ -512,8 +600,10 @@ function endGame(title, sub) {
   $("end-title").textContent = title;
   $("end-sub").textContent = sub;
   const s = game.stats;
+  const table = game.mode === "student" ? standings() : [];
+  const place = table.findIndex((r) => r.me) + 1;
   $("end-stats").innerHTML = game.mode === "student"
-    ? `Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Times caught: ${game.strikes}`
+    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Times caught: ${game.strikes}`
     : `Troublemakers thrown out: <b>${game.caughtCount} / ${TROUBLEMAKERS}</b><br>Wrong students grabbed: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
   $("end").classList.remove("hidden");
   $("hud").classList.add("hidden");
@@ -666,6 +756,7 @@ function updateProjectiles(dt) {
 function onProjectileHit(pr, c) {
   const owner = pr.owner;
   Sound.play("hit");
+  if (owner.brain && owner.brain.rival) owner.brain.landedHit(c);
   game.chaosEvent(owner, c.x, c.z, "hit");
   if (c.isTeacher || c.isPlayerTeacher) {
     if (c.brain && c.brain.onHit) c.brain.onHit(owner.x, owner.z);
@@ -749,7 +840,7 @@ function updatePlayer(dt) {
     return;
   }
 
-  const stick = touch.on && touch.mag > 0;
+  const stick = touch.mag > 0;   // on-screen joystick or controller stick
   const fwd = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0) + (stick ? touch.fwd : 0);
   const str = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + (stick ? touch.str : 0);
   const fx = Math.sin(cam.yaw);
@@ -864,7 +955,8 @@ function teacherActions(p, dt) {
         game.caughtCount++;
         game.chaos = Math.max(0, game.chaos - 15);
         Sound.play("win");
-        banner("OUT!", `${game.caughtCount} of ${TROUBLEMAKERS} troublemakers`, 2);
+        banner("OUT!", `${carrying.brain.name} is ${game.caughtCount} of ${TROUBLEMAKERS}`, 2);
+        chatLine(carrying.brain.name, carrying.brain.color, talkLine("out"));
         if (game.caughtCount >= TROUBLEMAKERS) {
           setTimeout(() => endGame("Order restored!", "You found every troublemaker. Excellent supervision."), 1500);
         }
@@ -945,6 +1037,7 @@ function updateCarried(c, dt) {
       Sound.play("thud");
       game.chaosEvent(c, c.x, c.z, "landed");
       if (Math.random() < 0.7) Sound.play("laugh");
+      if (c.brain && c.brain.rival && c.brain.landed()) chatLine("", "", `${c.brain.name} was sent home`);
       if (c === game.player) {
         game.strikes++;
         game.playerCaughtBy = null;
@@ -960,6 +1053,9 @@ function updateCarried(c, dt) {
     c.dazedT -= dt;
     if (c.dazedT <= 0) {
       c.pose = "stand";
+      if (c.brain && c.brain.gone && !c.brain.detention) { // an AI player with three strikes waits at the gate
+        c.brain.state = "walking"; c.path = world.path(c.x, c.z, -14 + game.rivals.indexOf(c) * 1.2, 19.5); c.brain.detention = true;
+      }
       if (c.brain && c.brain.troublemaker && c.brain.out) {
         // Troublemakers wait by the gate for the rest of the lesson
         c.brain.state = "walking";
@@ -1152,6 +1248,7 @@ window.__step = (n = 1, dt = 1 / 30) => {
 };
 window.__keys = { down: (k) => { keys.add(k); testPressed.add(k); }, up: (k) => keys.delete(k) };
 window.__cam = cam;
+window.__start = startGame;
 // Is the player clearly visible from the camera? Used by the automated camera test.
 window.__camCheck = () => {
   const p = camera.position;
