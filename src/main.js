@@ -6,6 +6,7 @@ import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
 import { dist2d } from "./nav.js";
+import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
 import { FollowCamera } from "./camera.js";
 
@@ -50,19 +51,9 @@ const W = buildWorld(scene);
 const world = W.w2;
 
 // ---------------------------------------------------------------- items you can throw
-const itemGeo = {
-  paper: new THREE.IcosahedronGeometry(0.065, 0),
-  chalk: new THREE.CylinderGeometry(0.018, 0.018, 0.1, 8),
-  eraser: new THREE.BoxGeometry(0.13, 0.045, 0.06),
-};
-const itemMat = {
-  paper: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, flatShading: true }),
-  chalk: new THREE.MeshStandardMaterial({ color: "#fffdf0", roughness: 1 }),
-  eraser: new THREE.MeshStandardMaterial({ color: "#8a5a32", roughness: 0.8 }),
-};
+const ITEM_MODELS = { paper: "itemPaper", chalk: "itemChalk", eraser: "itemEraser" };
 function itemMesh(kind) {
-  const m = new THREE.Mesh(itemGeo[kind], itemMat[kind]);
-  m.castShadow = true;
+  const m = propMesh(ITEM_MODELS[kind], { receive: false });
   if (kind === "chalk") m.rotation.z = Math.PI / 2;
   return m;
 }
@@ -109,6 +100,7 @@ const game = {
 
   say(ch, text, dur = 1.6) {
     bubbleFor(ch, text, dur, ch.isTeacher);
+    ch.talkT = Math.min(dur, 1.4);
   },
   noise(actor, x, z, loud = 1) {
     game.noises.push({ actor, x, z, loud, t: game.now });
@@ -489,6 +481,7 @@ function spawnChar(look, x, z) {
 function clearGame() {
   for (const c of game.chars) {
     scene.remove(c.root);
+    c.dispose();
     if (c.bubble) c.bubble.el.remove();
   }
   for (const p of game.projectiles) scene.remove(p.mesh);
@@ -1083,6 +1076,7 @@ function updateCamera(dt) {
   if (pressed.has("KeyC")) cam.shoulderPref *= -1;
   const indoors = zoneOf(p.x, p.z) !== "yard";
   cam.update(dt, focus, { indoors, chars: game.chars, self: p });
+  updateDetail(game.chars, camera.position);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -1197,6 +1191,7 @@ function frame(now) {
     const t = now / 1000;
     camera.position.set(Math.sin(t * 0.08) * 16, 9, 14 + Math.cos(t * 0.08) * 6);
     camera.lookAt(0, 1, -2);
+    updateDetail(menuChars, camera.position);
     for (const f of W.fans) f.rotation.y += dt * 9;
   }
   pressed.clear();
@@ -1226,7 +1221,7 @@ const menuChars = [];
   }
 })();
 function removeMenuCrowd() {
-  for (const c of menuChars) scene.remove(c.root);
+  for (const c of menuChars) { scene.remove(c.root); c.dispose(); }
   menuChars.length = 0;
 }
 $("play-student").addEventListener("click", removeMenuCrowd, { capture: true });

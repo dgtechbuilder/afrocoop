@@ -1,7 +1,9 @@
-// Builds the school: two bright classrooms, an open veranda corridor and the dusty yard.
+// Lays out the school: two bright classrooms, an open veranda corridor and the dusty yard.
+// The pieces are modelled in Blender (art/blender/school.py); this file places them and adds collision,
+// posters, ground and navigation.
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/RoundedBoxGeometry.js";
 import { World2D } from "./nav.js";
+import { PropBatch, propParts, propMesh } from "./models.js";
 import * as TX from "./textures.js";
 
 export const WALL_H = 3.2;
@@ -21,6 +23,8 @@ export function zoneOf(x, z) {
 }
 
 const DESK_ROWS = [-9.3, -7.1, -4.9, -2.7]; // x for room A (mirrored for B)
+const INDOORS = { cast: false }; // the sun never reaches these, so they cast no shadow
+const CANOPY_Y = 3.3; // height of the canopy model's centre
 const DESK_COLS = [-9.2, -6.6, -4.0]; // z
 
 export function buildWorld(scene) {
@@ -33,23 +37,17 @@ export function buildWorld(scene) {
 
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
   const M = {
-    wood: mat("#b7793f"),
-    woodDark: mat("#7b4a25"),
-    metal: mat("#3a3f44", { roughness: 0.5, metalness: 0.4 }),
-    cream: mat("#f4e7c4"),
-    blue: mat("#3f8fc9"),
-    navy: mat("#1f4f7a"),
-    white: mat("#fafafa"),
     ceiling: mat("#fbf7ee", { emissive: "#efe9dc", emissiveIntensity: 0.55 }),
-    glass: new THREE.MeshStandardMaterial({ color: "#bfe6ff", emissive: "#9fd4ff", emissiveIntensity: 0.7, roughness: 0.2 }),
-    tube: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 1.2 }),
-    leaf: mat("#3f7d2c"),
-    leaf2: mat("#5a9a35"),
-    bark: mat("#6b4428"),
-    stone: mat("#ffffff"),
-    rust: mat("#8a4b2a", { roughness: 0.6, metalness: 0.3 }),
   };
+  const batch = new PropBatch();
+  const place = (name, x, y, z, o) => batch.place(name, x, y, z, o);
 
+  // Materials that need more than their Blender colour
+  const wallTex = TX.wall();
+  wallTex.flipY = false;
+  for (const { material } of propParts("shell")) {
+    if (material.name === "Wall") { material.map = wallTex; material.color.set("#ffffff"); material.needsUpdate = true; }
+  }
   const add = (geo, m, x, y, z, { cast = true, receive = true } = {}) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
@@ -58,25 +56,22 @@ export function buildWorld(scene) {
     scene.add(mesh);
     return mesh;
   };
-  const box = (sx, sy, sz, m, x, y, z, opt) => add(new THREE.BoxGeometry(sx, sy, sz), m, x, y, z, opt);
-  const rbox = (sx, sy, sz, m, x, y, z, r = 0.04, opt) =>
-    add(new RoundedBoxGeometry(sx, sy, sz, 2, Math.min(r, sx / 2, sy / 2, sz / 2)), m, x, y, z, opt);
-
+  // Invisible stand-ins for the solid parts of the models. The camera checks these instead of the detailed
+  // meshes, which keeps it fast and stops it catching on small details.
+  const proxyMat = new THREE.MeshBasicMaterial();
+  const solid = (sx, sy, sz, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), proxyMat);
+    m.position.set(x, y, z);
+    m.visible = false;
+    scene.add(m);
+    occluders.push(m);
+    return m;
+  };
   const occ = (m) => { occluders.push(m); return m; };
   const fadeables = [];
-  const wallTex = TX.wall();
-  function wall(minX, maxX, minZ, maxZ, h = WALL_H, { lowerColor = null, collide = true, tall = true } = {}) {
-    const sx = maxX - minX;
-    const sz = maxZ - minZ;
-    const len = Math.max(sx, sz);
-    const t = (lowerColor ? TX.wall(lowerColor) : wallTex).clone();
-    t.repeat.set(Math.max(1, len / 3), 1);
-    t.needsUpdate = true;
-    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 });
-    const mesh = box(sx, h, sz, m, (minX + maxX) / 2, h / 2, (minZ + maxZ) / 2);
-    if (collide) w2.addBox(minX, maxX, minZ, maxZ, { tall });
-    if (tall) occluders.push(mesh);
-    return mesh;
+  function wall(minX, maxX, minZ, maxZ) {
+    solid(maxX - minX, WALL_H, maxZ - minZ, (minX + maxX) / 2, WALL_H / 2, (minZ + maxZ) / 2);
+    w2.addBox(minX, maxX, minZ, maxZ, { tall: true });
   }
 
   // ---------------------------------------------------------------- ground
@@ -88,6 +83,7 @@ export function buildWorld(scene) {
 
   // ---------------------------------------------------------------- walls
   const T = 0.15;
+  for (const n of ["shell", "roof", "yardWall"]) scene.add(propMesh(n));
   wall(-14.3, 14.3, -11 - T, -11 + T); // back wall
   wall(-14 - T, -14 + T, -11, 4.2); // left end
   wall(14 - T, 14 + T, -11, 4.2); // right end
@@ -98,38 +94,17 @@ export function buildWorld(scene) {
   wall(ROOMS.B.door + 0.8, 14, -T, T);
   for (const d of [ROOMS.A.door, ROOMS.B.door]) {
     // Lintel above the door and a door leaf swung open against the wall
-    occ(box(1.6, WALL_H - 2.25, 2 * T, M.cream, d, 2.25 + (WALL_H - 2.25) / 2, 0, { cast: false }));
-    occ(rbox(0.08, 2.15, 0.85, M.navy, d + 0.85, 1.08, 0.55, 0.02));
+    solid(1.6, WALL_H - 2.25, 2 * T, d, 2.25 + (WALL_H - 2.25) / 2, 0);
+    solid(0.08, 2.15, 0.85, d + 0.85, 1.08, 0.55);
+    place("door", d + 0.85, 0, 0.12);
     w2.addBox(d + 0.8, d + 0.9, 0.1, 1.0, { tall: false, h: 2.15 });
   }
 
   // Windows: louvred glass with burglar bars
-  function windowOn(x, z, facing, width = 2.2) {
-    const g = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 1.36, 0.08), M.navy);
-    g.add(frame);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.2), M.glass);
-    glass.position.z = 0.045;
-    g.add(glass);
-    for (let i = 0; i < 6; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(width, 0.03, 0.05), M.white);
-      slat.position.set(0, -0.5 + i * 0.2, 0.07);
-      slat.rotation.x = 0.5;
-      g.add(slat);
-    }
-    for (let i = 0; i <= 6; i++) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.2, 6), M.metal);
-      bar.position.set(-width / 2 + (i * width) / 6, 0, 0.1);
-      g.add(bar);
-    }
-    g.position.set(x, 1.75, z);
-    g.rotation.y = facing;
-    scene.add(g);
-  }
-  for (const x of [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]) windowOn(x, -11 + T + 0.01, 0);
+  for (const x of [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]) place("windowWide", x, 1.75, -11 + T, { opts: INDOORS });
   for (const x of [-11.5, -7, 7, 11.5]) {
-    windowOn(x, T + 0.01, 0, 1.8);
-    windowOn(x, -T - 0.01, Math.PI, 1.8);
+    place("windowNarrow", x, 1.75, T, { opts: INDOORS });
+    place("windowNarrow", x, 1.75, -T, { yaw: Math.PI });
   }
 
   // ---------------------------------------------------------------- ceilings, fans and lights
@@ -139,41 +114,22 @@ export function buildWorld(scene) {
   const vroof = add(new THREE.PlaneGeometry(28.3, 4.6), mat("#e9e2d4", { emissive: "#d9cfc0", emissiveIntensity: 0.5 }), 0, WALL_H - 0.02, 2.1, { cast: false });
   vroof.rotation.x = Math.PI / 2;
   occ(vroof);
-  // Tin roof above, seen from the yard
-  const roofTex = TX.corrugated();
-  const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide });
-  const roof = add(new THREE.PlaneGeometry(29.5, 17), roofMat, 0, WALL_H + 0.9, -3.4, { cast: true, receive: false });
-  roof.rotation.x = -Math.PI / 2 + 0.11;
-  occ(roof);
-  // Fascia board along the veranda edge
-  occ(box(28.6, 0.35, 0.12, M.navy, 0, WALL_H + 0.02, 4.4, { cast: false }));
+  // Stand-in for the tin roof above
+  const roof = solid(29.5, 0.05, 17, 0, WALL_H + 0.95, -3.4);
+  roof.rotation.x = 0.11;
 
   for (const room of ["A", "B"]) {
     const s = room === "A" ? -1 : 1;
     for (const zf of [-8, -3.5]) {
       const fx = s * 7;
-      const fan = new THREE.Group();
-      fan.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), M.metal));
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), M.white);
-      hub.position.y = -0.22;
-      fan.add(hub);
-      const blades = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.015, 0.14), M.white);
-        b.position.x = 0.45;
-        const holder = new THREE.Group();
-        holder.rotation.y = (i * Math.PI * 2) / 3;
-        holder.add(b);
-        blades.add(holder);
-      }
-      blades.position.y = -0.24;
-      fan.add(blades);
-      fan.position.set(fx, WALL_H - 0.2, zf);
-      scene.add(fan);
+      place("fanRod", fx, WALL_H - 0.2, zf, { opts: INDOORS });
+      const blades = propMesh("fanBlades", INDOORS);
+      blades.position.set(fx, WALL_H - 0.4, zf);
+      scene.add(blades);
       fans.push(blades);
     }
     for (const zf of [-9, -5.5, -2]) {
-      for (const xf of [4, 10]) box(1.2, 0.05, 0.1, M.tube, s * xf, WALL_H - 0.05, zf, { cast: false });
+      for (const xf of [4, 10]) place("tubeLight", s * xf, WALL_H - 0.06, zf, { opts: INDOORS });
     }
   }
 
@@ -185,17 +141,9 @@ export function buildWorld(scene) {
     for (const rx of DESK_ROWS) {
       for (const cz of DESK_COLS) {
         const dx = rx * s;
-        // Desk top, front panel, legs
-        rbox(0.55, 0.06, 1.36, M.wood, dx, 0.74, cz, 0.02);
-        rbox(0.04, 0.4, 1.3, M.woodDark, dx - 0.25 * s, 0.5, cz, 0.01);
-        for (const lz of [-0.6, 0.6]) {
-          box(0.04, 0.72, 0.04, M.metal, dx - 0.22 * s, 0.36, cz + lz, { cast: false });
-          box(0.04, 0.72, 0.04, M.metal, dx + 0.22 * s, 0.36, cz + lz, { cast: false });
-        }
-        // Bench behind the desk
+        // A desk and its bench are one model, facing the board
         const bx = dx + 0.62 * s;
-        rbox(0.32, 0.05, 1.36, M.wood, bx, 0.42, cz, 0.02);
-        for (const lz of [-0.58, 0.58]) box(0.26, 0.42, 0.04, M.metal, bx, 0.21, cz + lz, { cast: false });
+        place("desk", dx, 0, cz, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
         const minX = Math.min(dx - 0.28 * s, bx + 0.17 * s);
         const maxX = Math.max(dx - 0.28 * s, bx + 0.17 * s);
         w2.addBox(minX, maxX, cz - 0.68, cz + 0.68, { tall: false });
@@ -207,34 +155,31 @@ export function buildWorld(scene) {
         // A couple of exercise books on each desk
         for (const bz of [-0.3, 0.32]) {
           if (Math.random() < 0.7) {
-            const b = box(0.2, 0.02, 0.28, mat(exerciseColors[Math.floor(Math.random() * 5)]), dx + (Math.random() - 0.5) * 0.1, 0.785, cz + bz, { cast: false });
-            b.rotation.y = (Math.random() - 0.5) * 0.4;
+            place("book", dx + (Math.random() - 0.5) * 0.1, 0.772, cz + bz, {
+              yaw: (Math.random() - 0.5) * 0.4 + (room === "A" ? Math.PI : 0),
+              color: exerciseColors[Math.floor(Math.random() * 5)],
+              opts: INDOORS,
+            });
           }
         }
-        if (Math.random() < 0.55) itemSpots.push({ x: dx, y: 0.82, z: cz + (Math.random() - 0.5) * 0.8, room });
+        if (Math.random() < 0.55) itemSpots.push({ x: dx, y: 0.83, z: cz + (Math.random() - 0.5) * 0.8, room });
       }
     }
 
     // Chalkboard and teacher's desk
     const bxw = ROOMS[room].boardX;
-    const board = add(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshStandardMaterial({ map: TX.chalkboard(room), roughness: 0.95 }), bxw + 0.03 * s, 1.75, -5.5, { cast: false });
+    const board = add(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshStandardMaterial({ map: TX.chalkboard(room), roughness: 0.95 }), bxw + 0.035 * s, 1.75, -5.5, { cast: false });
     board.rotation.y = room === "A" ? Math.PI / 2 : -Math.PI / 2;
-    box(0.06, 2.46, 6.16, M.woodDark, bxw, 1.75, -5.5, { cast: false });
-    box(0.16, 0.05, 6, M.woodDark, bxw + 0.08 * s, 0.6, -5.5, { cast: false });
-    itemSpots.push({ x: bxw + 0.1 * s, y: 0.66, z: -4.5, room, kind: "chalk" });
-    itemSpots.push({ x: bxw + 0.1 * s, y: 0.66, z: -6.6, room, kind: "chalk" });
+    place("boardFrame", bxw, 1.75, -5.5, { yaw: board.rotation.y, opts: INDOORS });
+    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -4.5, room, kind: "chalk" });
+    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -6.6, room, kind: "chalk" });
 
     const tdx = -11.6 * s;
-    rbox(0.9, 0.08, 1.7, M.woodDark, tdx, 0.8, -8.6, 0.03);
-    rbox(0.84, 0.72, 1.6, M.wood, tdx, 0.4, -8.6, 0.03);
+    place("teacherDesk", tdx, 0, -8.6, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
     w2.addBox(tdx - 0.45, tdx + 0.45, -9.45, -7.75, { tall: false });
-    box(0.3, 0.04, 0.22, mat("#c0392b"), tdx, 0.86, -8.3, { cast: false }); // register
-    const vase = add(new THREE.CylinderGeometry(0.06, 0.05, 0.18, 10), mat("#e1b12c"), tdx, 0.93, -9.1);
-    vase.castShadow = true;
-    add(new THREE.SphereGeometry(0.13, 10, 8), M.leaf2, tdx, 1.1, -9.1);
-
     // A tall cupboard at the back
-    occ(rbox(0.5, 2.0, 1.4, M.woodDark, 13.5 * -s, 1.0, -9.9, 0.03));
+    place("cupboard", 13.5 * -s, 0, -9.9, { yaw: room === "A" ? Math.PI : 0, opts: INDOORS });
+    solid(0.5, 2.0, 1.4, 13.5 * -s, 1.0, -9.9);
     w2.addBox(Math.min(13.25 * -s, 13.75 * -s), Math.max(13.25 * -s, 13.75 * -s), -10.6, -9.2, { tall: false, h: 2.0 });
   }
 
@@ -257,6 +202,7 @@ export function buildWorld(scene) {
     const m = add(new THREE.PlaneGeometry(0.75, 1.0), new THREE.MeshStandardMaterial({ map: TX.poster(...p), roughness: 0.8 }), x, 1.95, z, { cast: false });
     m.rotation.y = rotY;
     m.rotation.z = (Math.random() - 0.5) * 0.06;
+    place("posterFrame", x, 1.95, z, { yaw: rotY, opts: INDOORS });
   };
   // Inside classrooms
   for (const s of [-1, 1]) {
@@ -272,8 +218,7 @@ export function buildWorld(scene) {
   // ---------------------------------------------------------------- veranda
   const pillarXs = [-13.6, -10, -6, -2, 2, 6, 10, 13.6];
   for (const x of pillarXs) {
-    occ(rbox(0.35, WALL_H, 0.35, M.cream, x, WALL_H / 2, 4.1, 0.05));
-    box(0.37, 1.0, 0.37, M.blue, x, 0.5, 4.1, { cast: false });
+    solid(0.35, WALL_H, 0.35, x, WALL_H / 2, 4.1);
     w2.addBox(x - 0.18, x + 0.18, 3.92, 4.28, { tall: false, h: WALL_H });
   }
   // Low wall with gaps for the steps
@@ -281,31 +226,21 @@ export function buildWorld(scene) {
   let start = -13.9;
   for (const [g0, g1] of [...gaps, [13.9, 13.9]]) {
     if (g0 > start) {
-      const len = g0 - start;
-      box(len, 0.75, 0.22, M.blue, start + len / 2, 0.375, 4.1);
-      box(len, 0.06, 0.3, M.cream, start + len / 2, 0.78, 4.1, { cast: false });
       w2.addBox(start, g0, 3.99, 4.21, { tall: false });
     }
     start = g1;
   }
-  for (const [g0, g1] of gaps) rbox(g1 - g0, 0.12, 0.6, mat("#b9a88f"), (g0 + g1) / 2, 0.06, 4.55, 0.02);
   // Benches against the front wall
   for (const x of [-11, 0, 11]) {
-    rbox(2.0, 0.06, 0.4, M.wood, x, 0.45, 0.55, 0.02);
-    box(1.9, 0.42, 0.06, M.metal, x, 0.21, 0.55, { cast: false });
+    place("bench", x, 0, 0.55);
     w2.addBox(x - 1, x + 1, 0.35, 0.75, { tall: false });
   }
   // The school bell: an old wheel rim hung from the veranda beam
-  const rim = add(new THREE.TorusGeometry(0.28, 0.06, 8, 20), M.rust, 12.4, 2.3, 3.9);
-  rim.rotation.y = Math.PI / 2;
-  box(0.02, 0.5, 0.02, M.metal, 12.4, 2.83, 3.9, { cast: false });
+  place("bell", 12.4, 2.3, 4.0, { yaw: Math.PI / 2 });
 
   // ---------------------------------------------------------------- yard
   const yardWall = (minX, maxX, minZ, maxZ) => {
-    const t = TX.wall("#3f8fc9").clone();
-    t.repeat.set(Math.max(1, (maxX - minX + maxZ - minZ) / 3), 1);
-    t.needsUpdate = true;
-    occ(box(maxX - minX, 2.0, maxZ - minZ, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), (minX + maxX) / 2, 1.0, (minZ + maxZ) / 2));
+    solid(maxX - minX, 2.0, maxZ - minZ, (minX + maxX) / 2, 1.0, (minZ + maxZ) / 2);
     w2.addBox(minX, maxX, minZ, maxZ, { tall: false, h: 2.0 });
   };
   yardWall(-20, -3, 21, 21.3);
@@ -315,40 +250,39 @@ export function buildWorld(scene) {
   yardWall(-20.3, -14, 4.2, 4.5);
   yardWall(14, 20.3, 4.2, 4.5);
   // Gate
-  for (const x of [-3, 3]) occ(rbox(0.4, 2.4, 0.4, M.cream, x, 1.2, 21.15, 0.04));
-  for (let i = 0; i < 10; i++) box(0.04, 1.8, 0.04, M.metal, -2.7 + i * 0.6, 0.9, 21.1, { cast: false });
-  box(6, 0.06, 0.06, M.metal, 0, 1.75, 21.1, { cast: false });
+  for (const x of [-3, 3]) solid(0.4, 2.4, 0.4, x, 1.2, 21.15);
+  place("gate", 0, 0, 21.15);
   w2.addBox(-3, 3, 21, 21.3, { tall: false, h: 2.4 });
 
   // Flagpole with the school flag
-  add(new THREE.CylinderGeometry(0.05, 0.06, 6, 8), M.white, -5, 3, 12);
+  place("flagpole", -5, 0, 12);
   const flag = add(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshStandardMaterial({ map: TX.flag(), side: THREE.DoubleSide }), -4.4, 5.5, 12, { cast: true });
   w2.addBox(-5.1, -4.9, 11.9, 12.1, { tall: false, h: 6 });
   // Painted white stones around the flag
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
-    const st = add(new THREE.SphereGeometry(0.14, 8, 6), M.stone, -5 + Math.cos(a) * 1.2, 0.06, 12 + Math.sin(a) * 1.2);
-    st.scale.y = 0.6;
+    place("stone", -5 + Math.cos(a) * 1.2, 0, 12 + Math.sin(a) * 1.2, { yaw: a * 5, scale: 0.9 + (i % 3) * 0.12 });
   }
 
-  // Big mango tree with a bench under it
+  // Big mango trees, one with a bench under it. Each canopy gets its own material so the camera can fade one at a time.
   const tree = (x, z, s = 1) => {
-    occ(add(new THREE.CylinderGeometry(0.28 * s, 0.4 * s, 2.6 * s, 10), M.bark, x, 1.3 * s, z));
-    const blobs = [[0, 3.4, 0, 1.6], [1.1, 3.0, 0.4, 1.1], [-1.0, 3.1, -0.3, 1.2], [0.2, 3.0, 1.0, 1.1], [-0.3, 3.2, -1.0, 1.1], [0.4, 4.1, 0.2, 1.0]];
-    // Each tree gets its own leaf materials so the camera can fade one canopy at a time
-    const leafA = M.leaf.clone();
-    const leafB = M.leaf2.clone();
-    blobs.forEach(([bx, by, bz, r], i) => fadeables.push(add(new THREE.SphereGeometry(r * s, 14, 10), i % 2 ? leafA : leafB, x + bx * s, by * s, z + bz * s)));
+    solid(0.6 * s, 2.6 * s, 0.6 * s, x, 1.3 * s, z);
+    place("treeTrunk", x, 0, z, { scale: s, yaw: x });
+    const [{ geometry, material }] = propParts("treeCanopy");
+    const leaves = add(geometry, material.clone(), x, CANOPY_Y * s, z);
+    leaves.scale.setScalar(s);
+    leaves.rotation.y = x;
+    leaves.userData.fadeRadius = 1.7 * s;
+    fadeables.push(leaves);
     w2.addBox(x - 0.4 * s, x + 0.4 * s, z - 0.4 * s, z + 0.4 * s, { tall: false, h: 2.6 * s });
   };
   tree(9, 13, 1.1);
   tree(-15, 17, 0.9);
-  rbox(2.2, 0.06, 0.45, M.wood, 9, 0.45, 15, 0.02);
-  box(2.0, 0.42, 0.06, M.metal, 9, 0.21, 15, { cast: false });
+  place("bench", 9, 0, 15);
   w2.addBox(7.9, 10.1, 14.75, 15.25, { tall: false });
 
   // School sign on two posts
-  for (const x of [-3, 3]) add(new THREE.CylinderGeometry(0.07, 0.07, 3, 8), M.metal, x, 1.5, 19.6);
+  place("signPosts", 0, 0, 19.66);
   const signMesh = add(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshStandardMaterial({ map: TX.sign(["UMOJA DAY SCHOOL", "Motto: Discipline & Excellence"]), side: THREE.DoubleSide }), 0, 2.4, 19.6);
   signMesh.rotation.y = Math.PI;
 
@@ -377,6 +311,8 @@ export function buildWorld(scene) {
     { x: -12.4, z: -1.0, zone: "A" }, { x: -2, z: -10.2, zone: "A" }, { x: 2, z: -10.2, zone: "B" }, { x: 12.4, z: -1.0, zone: "B" },
     { x: 8, z: 11.5, zone: "yard" }, { x: -9, z: 9, zone: "yard" }, { x: 3, z: 8, zone: "yard" },
   ];
+
+  batch.addTo(scene, { book: "BookCover" });
 
   // Areas with a ceiling or roof overhead (the camera stays under these)
   const roofs = [{ minX: -14.3, maxX: 14.3, minZ: -11.3, maxZ: 4.45, y: WALL_H }];

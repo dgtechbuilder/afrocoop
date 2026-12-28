@@ -234,8 +234,7 @@ export class FollowCamera {
       for (const h of this.ray.intersectObjects(this.fadeables, false)) nowFaded.add(h.object.material);
       // Also fade anything the camera itself sits inside
       for (const m of this.fadeables) {
-        if (m.geometry.boundingSphere == null) m.geometry.computeBoundingSphere();
-        const r = m.geometry.boundingSphere.radius * m.scale.x;
+        const r = m.userData.fadeRadius;
         if (m.position.distanceTo(pos) < r + 0.2) nowFaded.add(m.material);
       }
     }
