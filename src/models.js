@@ -28,10 +28,20 @@ async function fetchBuffer(url, onBytes) {
   return out.buffer;
 }
 
+// Some hosts don't serve .glb files to every visitor. There, a base64 copy named "<file>.glb.txt" is used instead.
+async function fetchModel(url, onBytes) {
+  try {
+    const buf = await fetchBuffer(url, onBytes);
+    if (new TextDecoder().decode(buf.slice(0, 4)) === "glTF") return buf;
+  } catch (e) { /* try the text copy */ }
+  const text = new TextDecoder().decode(await fetchBuffer(url + ".txt", onBytes));
+  return Uint8Array.from(atob(text.trim()), (c) => c.charCodeAt(0)).buffer;
+}
+
 export async function loadModels(onBytes = () => {}) {
   const loader = new GLTFLoader();
   const [chars, school] = await Promise.all([FILES.characters, FILES.school].map(async (url) =>
-    loader.parseAsync(await fetchBuffer(new URL("../" + url, import.meta.url), onBytes), "")));
+    loader.parseAsync(await fetchModel(new URL("../" + url, import.meta.url).href, onBytes), "")));
 
   for (const kind of ["s", "t"]) {
     const rig = chars.scene.getObjectByName(kind + "_rig");

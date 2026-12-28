@@ -84,6 +84,8 @@ python art/blender/showcase.py out/           # a .blend with every part and a d
 
 To edit by hand instead, open the `.blend` from `showcase.py`, change a part in "Student parts", "Teacher parts" or "School parts", and export it over the matching file in `assets/models` (glTF binary, selected objects only). Keep the object, bone and material names, because the game looks parts up by name. Running the scripts again overwrites hand edits.
 
+If a host won't serve `.glb` files, put a base64 copy beside each one, named `<file>.glb.txt` (`base64 -w0 school.glb > school.glb.txt`). The game falls back to it. The claude.ai version uses this for public links.
+
 Colours, gingham, wax prints, posters and the chalkboard are still set in code, so one model covers many different students. Sound is generated in code too.
 
 ## Game controllers
