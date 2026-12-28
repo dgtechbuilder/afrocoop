@@ -245,3 +245,8 @@ body.touch .kb-only { display: none; }
 
 #resume { margin-right: 12px; }
 #pause .card { padding-bottom: 20px; }
+
+/* Shown while the 3D models download */
+#loading { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #1f4f7a; color: #fff; font: 700 22px/1.3 "Trebuchet MS", system-ui, sans-serif; }
+#loading-bar { width: min(280px, 70vw); height: 12px; border-radius: 6px; background: #ffffff33; overflow: hidden; }
+#loading-fill { width: 0; height: 100%; border-radius: 6px; background: #f2c230; }

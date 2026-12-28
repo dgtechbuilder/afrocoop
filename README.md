@@ -58,15 +58,33 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `index.html`, `style.css`: page, HUD and menus
 - `src/main.js`: game loop, player controls, camera, scoring, rules for both modes
 - `src/camera.js`: the follow camera (wall, ceiling and pillar collision, shoulder swap, over-the-head view in corners, see-through trees and classmates)
-- `src/world.js`: the school (classrooms, veranda, yard), furniture, posters and lighting
-- `src/character.js`: the chunky big-eyed characters, uniforms, teacher outfits and animation
+- `src/boot.js`: loads the 3D models with a progress bar, then starts the game
+- `src/models.js`: reads the Blender models, batches the furniture and assembles rigged characters
+- `src/world.js`: lays out the school (classrooms, veranda, yard), with collision, posters and lighting
+- `src/character.js`: picks each character's uniform, hair and colours, and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
 - `src/nav.js`: collision, line of sight and the waypoint graph used for walking around
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/audio.js`: synthesised sound (the wheel-rim school bell, whistle, crowd reactions)
 - `vendor/three/`: a copy of Three.js r187 (MIT licence), so the game runs without a CDN
 
-All art and sound are generated in code, so there are no asset files to manage.
+- `assets/models/`: the models the game loads, exported from Blender. Phones load `characters-lite.glb`, with half the triangles
+- `art/blender/`: the Blender scripts that build those models
+
+## 3D models
+
+Characters, the school building, furniture, trees and throwable items are modelled in Blender by the scripts in `art/blender`. Change a script, run it, and refresh the game:
+
+```sh
+pip install bpy                               # Blender as a Python module (or run the scripts with `blender -b -P`)
+python art/blender/characters.py              # bodies, uniforms, hair, faces and the rig
+python art/blender/school.py                  # building, furniture, yard and items
+python art/blender/showcase.py out/           # a .blend with every part and a dressed school, plus preview renders
+```
+
+To edit by hand instead, open the `.blend` from `showcase.py`, change a part in "Student parts", "Teacher parts" or "School parts", and export it over the matching file in `assets/models` (glTF binary, selected objects only). Keep the object, bone and material names, because the game looks parts up by name. Running the scripts again overwrites hand edits.
+
+Colours, gingham, wax prints, posters and the chalkboard are still set in code, so one model covers many different students. Sound is generated in code too.
 
 ## Game controllers
 
