@@ -3,8 +3,9 @@
     python art/blender/characters.py            # needs `pip install bpy`
     blender -b -P art/blender/characters.py     # or a normal Blender install
 
-Writes assets/models/characters.glb and characters-lite.glb (the same parts with half the
-triangles, for phones). showcase.py saves a .blend with the parts and a dressed scene.
+Writes three sets of the same parts to assets/models: characters.glb for close-ups on PC,
+characters-lite.glb with half the triangles (close-ups on phones) and characters-far.glb for
+anyone further away. showcase.py saves a .blend with the parts and a dressed scene.
 """
 import math
 import os
@@ -255,7 +256,9 @@ def build_parts(kind, prof, rig, coll):
     bm = bmesh.new()
     y0 = 0.86
     ys = [y0 + (bean.y1 - y0) * (1 - (1 - i / 16) ** 1.7) for i in range(17)]
-    grid(bm, lambda u, v: bean.point(u * TAU, ys[round(v * 16)]), 36, 16, cap0=True, cap1=True)
+    # The neck narrows under the collar, so it can never poke through a shirt
+    tuck = lambda y: -0.045 * (1 - smooth(0.9, 0.975, y))
+    grid(bm, lambda u, v: bean.point(u * TAU, ys[round(v * 16)], tuck(ys[round(v * 16)])), 36, 16, cap0=True, cap1=True)
     for s in (-1, 1):
         ellipsoid(bm, (s * 0.262, 1.135, -0.01), (0.034, 0.058, 0.045))
         c = bean.point(s * 0.62, 1.085, -0.02)
@@ -615,7 +618,7 @@ def build_parts(kind, prof, rig, coll):
             return y + (nape - side) * smooth(1.75, 2.5, abs(th))
         return f
 
-    def shell(bm, line, depth, nu=40, nv=12, rise=0.3, top=None, shape=None):
+    def shell(bm, line, depth, nu=26, nv=7, rise=0.3, top=None, shape=None):
         def f(u, v):
             th = u * TAU - math.pi
             y = line(th) + (bean.y1 - line(th)) * (1 - (1 - v) ** 1.6)
@@ -644,61 +647,61 @@ def build_parts(kind, prof, rig, coll):
     hair("short", lambda bm: shell(bm, hairline(1.328, 1.2, 1.06), 0.013))
     if kind == "s":
         hair("crop", lambda bm: shell(bm, line, 0.026, shape=fuzz(0.006, 14)))
-        hair("afro", lambda bm: shell(bm, hairline(1.322, 1.18, 1.02), 0.12, 36, 14, 0.42, shape=fuzz(0.03, 4.5)))
-        hair("flattop", lambda bm: shell(bm, line, 0.10, 44, 18, 0.5, top=1.475, shape=lambda th, v: -0.07 * (1 - smooth(0.2, 0.6, v))))
+        hair("afro", lambda bm: shell(bm, hairline(1.322, 1.18, 1.02), 0.12, 26, 9, 0.42, shape=fuzz(0.03, 4.5)))
+        hair("flattop", lambda bm: shell(bm, line, 0.10, 26, 10, 0.5, top=1.475, shape=lambda th, v: -0.07 * (1 - smooth(0.2, 0.6, v))))
 
         def puffs(bm):
-            shell(bm, line, 0.02, 44, 12, shape=lambda th, v: -0.013 * math.exp(-(min(abs(th), math.pi - abs(th)) / 0.09) ** 2) * (1 - v))
+            shell(bm, line, 0.02, 28, 7, shape=lambda th, v: -0.013 * math.exp(-(min(abs(th), math.pi - abs(th)) / 0.09) ** 2) * (1 - v))
             for s in (-1, 1):
-                lumpy(bm, (s * 0.205, 1.40, -0.04), 0.115, 0.13, 6, 3)
+                lumpy(bm, (s * 0.205, 1.40, -0.04), 0.115, 0.13, 6, 2)
                 n0 = len(bm.faces)
                 before = set(bm.faces)
                 c, d = Vector((s * 0.15, 1.337, -0.03)), Vector((s * 0.6, 0.75, 0)).normalized()
                 a, b = Vector((0, 0, 1)), d.cross(Vector((0, 0, 1)))
-                grid(bm, lambda u, v: P(*(c + (a * math.cos(u * TAU) + b * math.sin(u * TAU)) * (0.055 + 0.016 * math.cos(v * TAU)) + d * 0.016 * math.sin(v * TAU))), 16, 8)
+                grid(bm, lambda u, v: P(*(c + (a * math.cos(u * TAU) + b * math.sin(u * TAU)) * (0.055 + 0.016 * math.cos(v * TAU)) + d * 0.016 * math.sin(v * TAU))), 12, 5)
                 for fc in bm.faces:
                     if fc not in before:
                         fc.material_index = 1
         hair("puffs", puffs, [hairm, accent])
 
         def bun(bm):
-            shell(bm, line, 0.02, 48, 12, shape=lambda th, v: 0.006 * math.cos(th * 12) * (1 - v))
-            lumpy(bm, (0, 1.465, -0.05), 0.098, 0.12, 7, 3, squash=(1, 0.9, 1))
+            shell(bm, line, 0.02, 28, 7, shape=lambda th, v: 0.006 * math.cos(th * 12) * (1 - v))
+            lumpy(bm, (0, 1.465, -0.05), 0.098, 0.12, 7, 2, squash=(1, 0.9, 1))
             before = set(bm.faces)
-            grid(bm, lambda u, v: P(math.cos(u * TAU) * (0.066 + 0.017 * math.cos(v * TAU)), 1.402 + 0.017 * math.sin(v * TAU), -0.05 + math.sin(u * TAU) * (0.066 + 0.017 * math.cos(v * TAU))), 18, 8)
+            grid(bm, lambda u, v: P(math.cos(u * TAU) * (0.066 + 0.017 * math.cos(v * TAU)), 1.402 + 0.017 * math.sin(v * TAU), -0.05 + math.sin(u * TAU) * (0.066 + 0.017 * math.cos(v * TAU))), 12, 5)
             for fc in bm.faces:
                 if fc not in before:
                     fc.material_index = 1
         hair("bun", bun, [hairm, accent])
 
         def braids(bm):
-            shell(bm, line, 0.02, 60, 7, shape=lambda th, v: 0.011 * (abs(math.cos(th * 7.5)) - 0.5) * (1 - v * 0.7))
+            shell(bm, line, 0.02, 30, 5, shape=lambda th, v: 0.011 * (abs(math.cos(th * 7.5)) - 0.5) * (1 - v * 0.7))
             for i in range(9):
                 th = math.pi + (i - 4) * 0.33
                 a = bean.point(th, 1.10, 0.012)
                 x, z = a.x, -a.y
                 ln = 0.20 - 0.012 * abs(i - 4)
-                k = 7
+                k = 4
                 pts = [(x * (1 + 0.012 * j), 1.10 - ln * j / k, z * (1 + 0.02 * j)) for j in range(k + 1)]
-                tube(bm, pts, [0.0185 + 0.0045 * (1 if j % 2 else -1) for j in range(k + 1)], 6)
+                tube(bm, pts, [0.0185 + 0.0045 * (1 if j % 2 else -1) for j in range(k + 1)], 5, False)
                 before = set(bm.faces)
                 x, y, z = pts[-1]
-                ellipsoid(bm, (x, y - 0.018, z), (0.019, 0.017, 0.019), 8, 5)
+                ellipsoid(bm, (x, y - 0.018, z), (0.019, 0.017, 0.019), 6, 4)
                 for fc in bm.faces:
                     if fc not in before:
                         fc.material_index = 1
         hair("braids", braids, [hairm, accent])
 
         def bantu(bm):
-            shell(bm, line, 0.014, 40, 10)
+            shell(bm, line, 0.014, 24, 6)
             spots = [(0, 1.345), (0.95, 1.31), (-0.95, 1.31), (1.95, 1.27), (-1.95, 1.27), (2.75, 1.33), (-2.75, 1.33), (math.pi, 1.17)]
             for th, y in spots + [(0, 1.412)]:
                 c = bean.point(th, y, 0.012)
                 n = (bean.point(th, y, 0.05) - c).normalized()
                 q = c + n * 0.012
-                ellipsoid(bm, (q.x, q.z, -q.y), (0.056, 0.05, 0.056), 12, 7)
+                ellipsoid(bm, (q.x, q.z, -q.y), (0.056, 0.05, 0.056), 8, 5)
                 q = c + n * 0.052
-                ellipsoid(bm, (q.x, q.z, -q.y), (0.031, 0.029, 0.031), 10, 6)
+                ellipsoid(bm, (q.x, q.z, -q.y), (0.031, 0.029, 0.031), 7, 4)
         hair("bantu", bantu)
     else:
         def ring(bm):   # what is left on top of a hard-working teacher
@@ -710,17 +713,33 @@ def build_parts(kind, prof, rig, coll):
                 edge = min(1, min(u, 1 - u) * 9)
                 w = ((th + math.pi) % TAU) - math.pi
                 return bean.point(th, lo(w) + (1.265 - lo(w)) * v, -0.006 + 0.03 * t ** 0.7 * edge)
-            grid(bm, f, 30, 6, wrap=False)
+            grid(bm, f, 20, 4, wrap=False)
         hair("bald", ring)
 
         def gele(bm):   # headwrap with folds and a front knot
             ln = hairline(1.312, 1.2, 1.09)
-            shell(bm, ln, 0.05, 56, 16, 0.22, shape=lambda th, v: 0.013 * math.sin(v * 24 + th * 2.0) + 0.045 * smooth(0.3, 0.9, v))
+            shell(bm, ln, 0.05, 32, 10, 0.22, shape=lambda th, v: 0.013 * math.sin(v * 24 + th * 2.0) + 0.045 * smooth(0.3, 0.9, v))
             for a, sx, dy in ((0.5, 1, 0.045), (-0.5, -1, 0.045), (0, 0, 0)):
                 c = bean.point(0.0, 1.375, 0.075)
                 r = (0.085, 0.05, 0.045) if sx else (0.045, 0.045, 0.05)
-                ellipsoid(bm, (sx * 0.085, 1.385 + dy, -c.y), r, 18, 10, rot=Matrix.Rotation(-a, 4, "Y"))
+                ellipsoid(bm, (sx * 0.085, 1.385 + dy, -c.y), r, 10, 6, rot=Matrix.Rotation(-a, 4, "Y"))
         hair("wrap", gele, wrap)
+    # ------------------------------------------------ a simple body that only casts the shadow
+    bm = bmesh.new()
+    ys = [bean.y0, 0.42, 0.62, 0.95, 1.2, 1.33, bean.y1]
+    grid(bm, lambda u, v: bean.point(u * TAU, ys[round(v * 6)], 0.02), 10, 6, cap0=True, cap1=True)
+    fix_normals(bm)
+    part("shadowBody", bm, skin, only("body"))
+    bm = bmesh.new()
+    for s in (-1, 1):
+        x = s * HIP[0]
+        tube(bm, [(x, HIP[1], 0), (x, HIP[1] - KNEE, 0), (x, 0.0, 0.02)], [0.1, 0.095, 0.09], 6, False)
+    part("shadowLegs", bm, skin, leg_w)
+    bm = bmesh.new()
+    for s in (-1, 1):
+        x = s * 0.268
+        tube(bm, [(x, SHOULDER_Y, 0), (x, SHOULDER_Y - ELBOW, 0), (x, SHOULDER_Y - 0.4, 0)], [0.08, 0.06, 0.05], 5, False)
+    part("shadowArms", bm, skin, arm_w)
     return parts
 
 
@@ -815,17 +834,30 @@ def export_glb(path, objs):
                               export_skins=True, export_yup=True, export_apply=False, export_tangents=False, export_morph=False)
 
 
-def lighten(lib, ratio=0.5):
-    """Roughly halve every part, for phones."""
+# Parts too small to see on a distant character. The game skips them there (FAR_SKIP in src/models.js).
+FAR_SKIP = {"glints", "lids", "crest", "shirtTrim", "watch"}
+# Shapes that read badly when thinned too far keep more of their triangles
+FAR_KEEP = {"hair": 0.32, "eyeWhites": 0.24, "irises": 0.3, "pupils": 0.35, "socks": 0.7}
+# Thinned layers of clothing cut into each other, so the outer ones move out a little (metres)
+PUFF = {"vest": 0.009, "pelvis": 0.007, "collar": 0.005, "crest": 0.002, "backpack": 0.005, "pinaforeBib": 0.007, "tie": 0.008}
+
+
+def lighten(lib, ratio, keep=None, puff=1.0):
+    """Thin out every part to this share of its current triangles."""
+    keep = keep or {}
     for kind in lib:
         parts, rig = lib[kind]
-        for o in parts.values():
-            if tri_count([o]) < 150:
+        for n, o in parts.items():
+            if tri_count([o]) < 60 or n.startswith("shadow"):
                 continue
             o.modifiers.clear()
             m = o.modifiers.new("lighten", "DECIMATE")
-            m.ratio = ratio
+            m.ratio = keep.get("hair" if n.startswith("hair_") else n, ratio)
             apply_mods(o)
+            if n in PUFF:
+                normals = [v.normal.copy() for v in o.data.vertices]
+                for v, d in zip(o.data.vertices, normals):
+                    v.co += d * PUFF[n] * puff
             o.data.shade_smooth()
             m = o.modifiers.new("Armature", "ARMATURE")
             m.object = rig
@@ -840,10 +872,16 @@ def hide_library(lib):
 
 if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    lib = build_library()
-    objs = [o for k in lib for o in [*lib[k][0].values(), lib[k][1]]]
-    export_glb(os.path.join(ROOT, "assets/models/characters.glb"), objs)
-    lighten(lib)
-    export_glb(os.path.join(ROOT, "assets/models/characters-lite.glb"), objs)
-    for k in lib:
-        print(k, "parts", len(lib[k][0]), "lite triangles", tri_count(lib[k][0].values()))
+    MODELS = os.path.join(ROOT, "assets/models")
+    for name, ratio, keep in (("characters", None, None), ("characters-lite", 0.5, {"hair": 0.75, "socks": 1.0}), ("characters-far", 0.18, FAR_KEEP)):
+        lib = build_library()
+        if ratio:
+            lighten(lib, ratio, keep, 1.0 if name == "characters-far" else 0.4)
+        if name == "characters-far":
+            for k in lib:
+                for n in FAR_SKIP & set(lib[k][0]):
+                    bpy.data.objects.remove(lib[k][0].pop(n))
+        objs = [o for k in lib for o in [*lib[k][0].values(), lib[k][1]]]
+        export_glb(os.path.join(MODELS, name + ".glb"), objs)
+        print(name, {k + "_" + n: tri_count([o]) for k in lib for n, o in lib[k][0].items()})
+        bpy.ops.wm.read_factory_settings(use_empty=True)

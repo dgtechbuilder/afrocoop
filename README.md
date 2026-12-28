@@ -68,7 +68,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/audio.js`: synthesised sound (the wheel-rim school bell, whistle, crowd reactions)
 - `vendor/three/`: a copy of Three.js r187 (MIT licence), so the game runs without a CDN
 
-- `assets/models/`: the models the game loads, exported from Blender. Phones load `characters-lite.glb`, with half the triangles
+- `assets/models/`: the models the game loads, exported from Blender. Characters come in three levels of detail (`characters`, `-lite`, `-far`)
 - `art/blender/`: the Blender scripts that build those models
 
 ## 3D models
@@ -85,6 +85,8 @@ python art/blender/showcase.py out/           # a .blend with every part and a d
 To edit by hand instead, open the `.blend` from `showcase.py`, change a part in "Student parts", "Teacher parts" or "School parts", and export it over the matching file in `assets/models` (glTF binary, selected objects only). Keep the object, bone and material names, because the game looks parts up by name. Running the scripts again overwrites hand edits.
 
 If a host won't serve `.glb` files, put a base64 copy beside each one, named `<file>.glb.txt` (`base64 -w0 school.glb > school.glb.txt`). The game falls back to it. The claude.ai version uses this for public links.
+
+**Triangle budget:** aim for about 200,000 a frame, shadows included. `updateDetail` in `src/models.js` gives the nearest characters the most detail and everyone else the far set; phones never load the heaviest set. Each character's shadow is cast by a 228-triangle stand-in, and nothing inside the classrooms casts one, because the roof keeps the sun out. If you add parts, check `renderer.info.render.triangles`.
 
 Colours, gingham, wax prints, posters and the chalkboard are still set in code, so one model covers many different students. Sound is generated in code too.
 

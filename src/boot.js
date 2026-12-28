@@ -3,7 +3,7 @@ import { loadModels } from "./models.js";
 
 const box = document.getElementById("loading");
 const bar = document.getElementById("loading-fill");
-const TOTAL = 4.2e6; // rough size of the model files, for the progress bar
+const TOTAL = window.matchMedia("(pointer: coarse)").matches ? 2.4e6 : 4e6; // rough size of the model files, for the progress bar
 let got = 0;
 try {
   await loadModels((n) => {

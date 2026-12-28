@@ -3,10 +3,15 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Phones and tablets get a version of the characters with half the triangles
+// Characters come in levels of detail, nearest first. Phones skip the heaviest set.
 const COARSE = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-const FILES = { characters: `assets/models/characters${COARSE ? "-lite" : ""}.glb`, school: "assets/models/school.glb" };
-const kits = {}; // "s" and "t": { bones, inverses, parts: { name: [{ geometry, material }] } }
+const LEVELS = COARSE ? ["characters-lite", "characters-far"] : ["characters", "characters-lite", "characters-far"];
+// How many characters may use each level at once, and how close they must be (metres); the rest use the last level.
+export const LOD_LIMITS = COARSE ? [{ max: 7, near: 9 }] : [{ max: 3, near: 5 }, { max: 9, near: 11 }];
+const FAR = LEVELS.length - 1;
+const FAR_SKIP = new Set(["glints", "lids", "crest", "shirtTrim", "watch"]); // too small to see far away
+const SHADOW_PARTS = ["shadowBody", "shadowLegs", "shadowArms"];
+const kits = { s: null, t: null }; // { root, names, inverses, levels: [{ part: [{ geometry, material }] }] }
 const props = {}; // name -> [{ geometry, material }]
 
 async function fetchBuffer(url, onBytes) {
@@ -40,23 +45,29 @@ async function fetchModel(url, onBytes) {
 
 export async function loadModels(onBytes = () => {}) {
   const loader = new GLTFLoader();
-  const [chars, school] = await Promise.all([FILES.characters, FILES.school].map(async (url) =>
-    loader.parseAsync(await fetchModel(new URL("../" + url, import.meta.url).href, onBytes), "")));
+  const load = async (name) =>
+    loader.parseAsync(await fetchModel(new URL(`../assets/models/${name}.glb`, import.meta.url).href, onBytes), "");
+  const [school, ...sets] = await Promise.all(["school", ...LEVELS].map(load));
 
   for (const kind of ["s", "t"]) {
-    const rig = chars.scene.getObjectByName(kind + "_rig");
-    const kit = { root: null, names: [], inverses: null, parts: {} };
-    // The loader numbers bone names that both rigs use ("head_1"), so take the numbers off again
-    rig.traverse((o) => { if (o.isBone) o.name = o.name.replace(/_\d+$/, ""); });
-    rig.traverse((o) => {
-      if (o.isBone && !kit.root) kit.root = o;
-      if (!o.isSkinnedMesh) return;
-      kit.names = o.skeleton.bones.map((b) => b.name);
-      kit.inverses = o.skeleton.boneInverses;
-      // A part with several materials arrives as a group of meshes named after the part
-      const owner = o.parent.name.startsWith(kind + "_") && o.parent !== rig ? o.parent : o;
-      (kit.parts[owner.name.slice(2)] ||= []).push({ geometry: o.geometry, material: o.material.name });
-    });
+    const kit = { root: null, names: [], inverses: null, levels: [] };
+    for (const set of sets) {
+      const rig = set.scene.getObjectByName(kind + "_rig");
+      const parts = {};
+      // The loader numbers bone names that both rigs use ("head_1"), so take the numbers off again
+      rig.traverse((o) => { if (o.isBone) o.name = o.name.replace(/_\d+$/, ""); });
+      rig.traverse((o) => {
+        if (o.isBone && !kit.root) kit.root = o;
+        if (!o.isSkinnedMesh) return;
+        const names = o.skeleton.bones.map((b) => b.name);
+        if (!kit.inverses) { kit.names = names; kit.inverses = o.skeleton.boneInverses; }
+        if (names.join() !== kit.names.join()) throw new Error("Character sets have different rigs");
+        // A part with several materials arrives as a group of meshes named after the part
+        const owner = o.parent.name.startsWith(kind + "_") && o.parent !== rig ? o.parent : o;
+        (parts[owner.name.slice(2)] ||= []).push({ geometry: o.geometry, material: o.material.name });
+      });
+      kit.levels.push(parts);
+    }
     kits[kind] = kit;
   }
 
@@ -126,6 +137,7 @@ export class PropBatch {
 // Untextured parts of one character are merged into two meshes (matt and glossy) that carry their colours
 // per vertex, so a class of thirty-five students stays cheap to draw.
 const GLOSSY = new Set(["Black", "Iris", "Shoe", "Gold", "Accent"]);
+const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const shared = {
   matt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
   glossy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }),
@@ -150,7 +162,7 @@ function painted(geometry, hex) {
  * Assemble a rigged character.
  * kind: "s" (student) or "t" (teacher); names: parts to wear;
  * colors: material name -> hex; textures: material name -> THREE.Material.
- * Returns { root, bones, meshes, dispose }.
+ * Returns { root, bones, meshes, shadow, setLevel, dispose }.
  */
 export function assemble(kind, names, colors, textures = {}) {
   const kit = kits[kind];
@@ -158,28 +170,81 @@ export function assemble(kind, names, colors, textures = {}) {
   const bones = {};
   root.traverse((b) => { bones[b.name] = b; });
   const skeleton = new THREE.Skeleton(kit.names.map((n) => bones[n]), kit.inverses);
-
-  const groups = new Map();
-  for (const n of names) {
-    if (!kit.parts[n]) throw new Error("No character part called " + n);
-    for (const { geometry, material } of kit.parts[n]) {
-      const tex = textures[material];
-      const mat = tex || (GLOSSY.has(material) ? shared.glossy : shared.matt);
-      if (!groups.has(mat)) groups.set(mat, []);
-      let g = geometry;
-      if (!tex) g = painted(geometry, colors[material]);
-      groups.get(mat).push(g);
-    }
-  }
-  const meshes = [];
-  for (const [mat, geos] of groups) {
-    const geometry = mergeGeometries(geos);
-    const m = new THREE.SkinnedMesh(geometry, mat);
+  // Generous fixed bounds, so raised arms and tumbling students are never culled early
+  const bounds = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
+  const skinned = (geometry, material) => {
+    const m = new THREE.SkinnedMesh(geometry, material);
     m.bind(skeleton, new THREE.Matrix4());
-    // Generous fixed bounds, so raised arms and tumbling students are never culled early
-    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
-    m.castShadow = true;
-    meshes.push(m);
+    m.boundingSphere = bounds;
+    return m;
+  };
+
+  // Merged geometry for one level of detail: material -> geometry
+  const buildLevel = (level) => {
+    const groups = new Map();
+    for (const n of names) {
+      if (level === FAR && FAR_SKIP.has(n)) continue;
+      const list = kit.levels[level][n];
+      if (!list) throw new Error("No character part called " + n);
+      for (const { geometry, material } of list) {
+        const tex = textures[material];
+        const mat = tex || (GLOSSY.has(material) ? shared.glossy : shared.matt);
+        if (!groups.has(mat)) groups.set(mat, []);
+        groups.get(mat).push(tex ? geometry : painted(geometry, colors[material]));
+      }
+    }
+    for (const [mat, geos] of groups) groups.set(mat, mergeGeometries(geos));
+    return groups;
+  };
+
+  const levels = [];
+  levels[FAR] = buildLevel(FAR);
+  const slots = [...levels[FAR]].map(([mat, geometry]) => ({ mat, mesh: skinned(geometry, mat) }));
+  let current = FAR;
+
+  // One simple body casts the shadow, whatever level is showing
+  const shadow = skinned(shadowGeometry(kind), shadowOnly);
+  shadow.castShadow = true;
+
+  return {
+    root, bones, shadow,
+    meshes: slots.map((s) => s.mesh),
+    get level() { return current; },
+    setLevel(level) {
+      if (level === current) return;
+      levels[level] ||= buildLevel(level);
+      for (const { mat, mesh } of slots) mesh.geometry = levels[level].get(mat);
+      current = level;
+    },
+    dispose() {
+      for (const l of levels) if (l) for (const g of l.values()) g.dispose();
+      skeleton.dispose();
+    },
+  };
+}
+
+const shadowCache = {};
+function shadowGeometry(kind) {
+  return (shadowCache[kind] ||= mergeGeometries(SHADOW_PARTS.flatMap((n) => kits[kind].levels[FAR][n]).map(({ geometry }) => {
+    const g = geometry.clone();
+    g.deleteAttribute("uv");
+    return g;
+  })));
+}
+
+// Gives the nearest characters the most detail. Runs every frame.
+const ranked = [];
+export function updateDetail(chars, eye) {
+  ranked.length = 0;
+  for (const c of chars) {
+    const p = c.root.position;
+    c.eyeDist = Math.hypot(p.x - eye.x, p.y + 0.8 - eye.y, p.z - eye.z) - (c.rig.level < FAR ? 0.6 : 0); // the 0.6 stops flickering between levels
+    ranked.push(c);
   }
-  return { root, bones, meshes, dispose() { for (const m of meshes) m.geometry.dispose(); skeleton.dispose(); } };
+  ranked.sort((a, b) => a.eyeDist - b.eyeDist);
+  let i = 0;
+  LOD_LIMITS.forEach(({ max, near }, level) => {
+    for (let n = 0; n < max && i < ranked.length && ranked[i].eyeDist < near; n++) ranked[i++].rig.setLevel(level);
+  });
+  while (i < ranked.length) ranked[i++].rig.setLevel(FAR);
 }

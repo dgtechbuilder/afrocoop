@@ -56,7 +56,7 @@ class Builder:
             self.slots.append(key)
         return self.slots.index(key)
 
-    def box(self, key, size, c, r=0.015, seg=2, ry=0.0, rot=None):
+    def box(self, key, size, c, r=0.015, seg=1, ry=0.0, rot=None):
         rbox(self.bm, size, c, r, seg, ry, self.slot(key), rot)
         return self
 
@@ -71,8 +71,8 @@ class Builder:
             bmesh.ops.recalc_face_normals(self.bm, faces=new)
         return self
 
-    def rod(self, key, a, b, r, seg=8):
-        return self.paint(key, lambda bm: tube(bm, [a, b], [r, r], seg))
+    def rod(self, key, a, b, r, seg=6):
+        return self.paint(key, lambda bm: rod(bm, a, b, r, seg))
 
     def done(self, uv=0.5, flat=False):
         o = obj_from_bm(self.name, self.bm, [self.m[k] for k in self.slots], not flat, self.coll)
@@ -105,7 +105,7 @@ def build(coll):
 
     # ------------------------------------------------ desk and bench (one piece, as in many old schools)
     b = B("desk")
-    b.box("wood", (0.56, 0.05, 1.38), (0, 0.745, 0), 0.02, 3)
+    b.box("wood", (0.56, 0.05, 1.38), (0, 0.745, 0), 0.02)
     b.box("woodDark", (0.035, 0.32, 1.24), (-0.235, 0.555, 0), 0.012)
     b.box("woodDark", (0.42, 0.02, 1.22), (0, 0.565, 0), 0.008)       # book shelf under the top
     b.box("woodDark", (0.03, 0.014, 0.9), (-0.215, 0.776, 0), 0.006)  # pencil groove
@@ -115,26 +115,26 @@ def build(coll):
         b.rod("metal", (-0.21, 0.07, z), (0.62, 0.07, z), 0.018)
         b.rod("metal", (0.62, 0.05, z), (0.62, 0.40, z), 0.02)
         b.rod("metal", (-0.21, 0.70, z), (0.2, 0.70, z), 0.016)
-    b.box("wood", (0.33, 0.045, 1.38), (0.62, 0.425, 0), 0.018, 3)
+    b.box("wood", (0.33, 0.045, 1.38), (0.62, 0.425, 0), 0.018)
     for z in (-0.34, 0.34):   # ink wells
         b.paint("ink", lambda bm: lathe([(0, 0.022), (0.008, 0.026), (0.012, 0.02), (0.006, 0.014)], 10)(bm, (-0.2, 0.77, z + 0.17)))
     keep(b)
 
     b = B("book")
-    b.box("book", (0.2, 0.006, 0.28), (0, 0.003, 0), 0.002, 1).box("book", (0.2, 0.006, 0.28), (0, 0.029, 0), 0.002, 1)
-    b.box("paper", (0.186, 0.02, 0.268), (0.003, 0.016, 0), 0.002, 1).box("book", (0.01, 0.032, 0.28), (-0.099, 0.016, 0), 0.004, 2)
+    b.box("book", (0.2, 0.006, 0.28), (0, 0.003, 0), 0.002).box("book", (0.2, 0.006, 0.28), (0, 0.029, 0), 0.002)
+    b.box("paper", (0.186, 0.02, 0.268), (0.003, 0.016, 0), 0.002).box("book", (0.01, 0.032, 0.28), (-0.099, 0.016, 0), 0.004)
     b.box("paper", (0.09, 0.002, 0.07), (0.02, 0.0325, -0.05), 0)
     keep(b)
 
     # ------------------------------------------------ teacher's desk
     b = B("teacherDesk")
-    b.box("woodDark", (0.94, 0.06, 1.74), (0, 0.81, 0), 0.025, 3)
+    b.box("woodDark", (0.94, 0.06, 1.74), (0, 0.81, 0), 0.025)
     b.box("wood", (0.8, 0.66, 0.46), (0, 0.43, -0.58), 0.02).box("wood", (0.8, 0.66, 0.46), (0, 0.43, 0.58), 0.02)
     b.box("wood", (0.04, 0.56, 0.8), (0.33, 0.48, 0), 0.01)
     for z in (-0.58, 0.58):
         for i in range(3):
             b.box("woodDark", (0.03, 0.18, 0.4), (-0.4, 0.21 + i * 0.205, z), 0.012)
-            b.paint("yellow", lambda bm: ellipsoid(bm, (-0.425, 0.21 + i * 0.205, z), (0.02, 0.018, 0.018), 10, 6))
+            b.paint("yellow", lambda bm: ellipsoid(bm, (-0.425, 0.21 + i * 0.205, z), (0.02, 0.018, 0.018), 8, 4))
         for x in (-0.34, 0.34):
             b.box("woodDark", (0.07, 0.11, 0.07), (x, 0.055, z - 0.17), 0.015).box("woodDark", (0.07, 0.11, 0.07), (x, 0.055, z + 0.17), 0.015)
     # register, books and a tin of flowers
@@ -149,13 +149,13 @@ def build(coll):
             d = Vector((math.cos(a) * t, 1, math.sin(a) * t)).normalized()
             q = Vector((0, 0.98, -0.6)) + d * 0.1
             e = q + d * (0.09 + 0.05 * rnd.random())
-            tube(bm, [tuple(q), tuple(q.lerp(e, 0.5)), tuple(e)], [0.012, 0.03, 0.01], 6)
+            tube(bm, [tuple(q), tuple(q.lerp(e, 0.5)), tuple(e)], [0.012, 0.03, 0.01], 4, False)
     b.paint("leaf2", leaves)
 
     def petals(bm):
         for i in range(4):
             a = i * 1.7
-            ellipsoid(bm, (math.cos(a) * 0.07, 1.2 + 0.02 * (i % 2), -0.6 + math.sin(a) * 0.07), (0.034, 0.024, 0.034), 10, 6)
+            ellipsoid(bm, (math.cos(a) * 0.07, 1.2 + 0.02 * (i % 2), -0.6 + math.sin(a) * 0.07), (0.034, 0.024, 0.034), 8, 4)
     b.paint("red", petals)
     keep(b)
 
@@ -166,12 +166,12 @@ def build(coll):
         b.box("wood", (0.03, 1.72, 0.63), (-0.25, 1.06, z), 0.012)
         for y, h in ((1.5, 0.66), (0.66, 0.74)):
             b.box("woodDark", (0.02, h, 0.46), (-0.262, y, z), 0.01)
-        b.paint("yellow", lambda bm: ellipsoid(bm, (-0.285, 1.08, z * 0.18), (0.02, 0.02, 0.02), 10, 6))
+        b.paint("yellow", lambda bm: ellipsoid(bm, (-0.285, 1.08, z * 0.18), (0.02, 0.02, 0.02), 8, 4))
         for x in (-0.18, 0.18):
             b.box("woodDark", (0.07, 0.12, 0.07), (x, 0.05, z * 1.85), 0.015)
     # boxes and a globe stored on top
     b.box("cream", (0.3, 0.2, 0.4), (0.02, 2.13, -0.4), 0.015, ry=0.2)
-    b.paint("book", lambda bm: ellipsoid(bm, (0.02, 2.24, 0.32), (0.15, 0.15, 0.15), 20, 14))
+    b.paint("book", lambda bm: ellipsoid(bm, (0.02, 2.24, 0.32), (0.15, 0.15, 0.15), 14, 9))
     b.paint("yellow", lambda bm: lathe([(0, 0.1), (0.02, 0.1), (0.035, 0.03), (0.08, 0.025)], 14)(bm, (0.02, 2.025, 0.32)))
     keep(b)
 
@@ -185,12 +185,12 @@ def build(coll):
         b.box("cream", (w + 0.36, 0.06, 0.2), (0, -0.72, 0.07), 0.02)     # sill
         b.box("glass", (w, 1.22, 0.01), (0, 0, 0.0), 0)
         for i in range(7):
-            b.box("white", (w, 0.13, 0.014), (0, -0.51 + i * 0.17, 0.035), 0.004, 1, rot=Matrix.Rotation(0.6, 4, "X"))
+            b.box("white", (w, 0.13, 0.014), (0, -0.51 + i * 0.17, 0.035), 0, rot=Matrix.Rotation(0.6, 4, "X"))
         for i in range(7):
             x = -w / 2 + w * (i + 0.5) / 7
-            b.rod("metal", (x, -0.6, 0.1), (x, 0.6, 0.1), 0.012, 6)
+            b.rod("metal", (x, -0.6, 0.1), (x, 0.6, 0.1), 0.012, 4)
         for y in (-0.3, 0.3):
-            b.rod("metal", (-w / 2, y, 0.1), (w / 2, y, 0.1), 0.012, 6)
+            b.rod("metal", (-w / 2, y, 0.1), (w / 2, y, 0.1), 0.012, 4)
         keep(b)
 
     # ------------------------------------------------ ceiling fan: fixed rod and spinning blades
@@ -204,8 +204,8 @@ def build(coll):
         a = i * TAU / 3
         c, s = math.cos(a), math.sin(a)
         r = Matrix.Rotation(-a, 4, "Z") @ Matrix.Rotation(0.2, 4, "X")
-        b.box("metal", (0.16, 0.012, 0.05), (c * 0.19, 0, s * 0.19), 0.004, 1, rot=r)
-        b.box("white", (0.72, 0.014, 0.15), (c * 0.6, 0, s * 0.6), 0.006, 2, rot=r)
+        b.box("metal", (0.16, 0.012, 0.05), (c * 0.19, 0, s * 0.19), 0.004, rot=r)
+        b.box("white", (0.72, 0.014, 0.15), (c * 0.6, 0, s * 0.6), 0.006, rot=r)
     keep(b)
 
     b = B("tubeLight")
@@ -224,7 +224,7 @@ def build(coll):
 
     b = B("posterFrame")   # paper with curled corners is textured by the game; these are the drawing pins
     for x in (-0.33, 0.33):
-        b.paint("red", lambda bm: ellipsoid(bm, (x, 0.45, 0.012), (0.016, 0.016, 0.012), 10, 6))
+        b.paint("red", lambda bm: ellipsoid(bm, (x, 0.45, 0.012), (0.016, 0.016, 0.012), 8, 4))
     keep(b)
 
     # ------------------------------------------------ door leaf, hinged at x=0 and opening along +z
@@ -233,7 +233,7 @@ def build(coll):
     for x in (-0.034, 0.034):
         for y, h in ((1.62, 0.8), (0.62, 0.86)):
             b.box("blue", (0.018, h, 0.6), (x, y, 0.46), 0.008)
-        b.paint("yellow", lambda bm: ellipsoid(bm, (x * 1.9, 1.05, 0.8), (0.028, 0.028, 0.028), 12, 8))
+        b.paint("yellow", lambda bm: ellipsoid(bm, (x * 1.9, 1.05, 0.8), (0.028, 0.028, 0.028), 8, 6))
     for y in (0.3, 1.85):
         b.rod("metal", (0, y, 0.03), (0, y + 0.12, 0.03), 0.022)
     keep(b)
@@ -241,7 +241,7 @@ def build(coll):
     # ------------------------------------------------ benches, bell, sign posts, flagpole, stones
     b = B("bench")
     for z in (-0.11, 0.11):
-        b.box("wood", (2.0, 0.05, 0.19), (0, 0.45, z), 0.018, 3)
+        b.box("wood", (2.0, 0.05, 0.19), (0, 0.45, z), 0.018)
     for x in (-0.8, 0.8):
         b.box("woodDark", (0.08, 0.05, 0.4), (x, 0.4, 0), 0.012)
         for z in (-0.15, 0.15):
@@ -254,7 +254,7 @@ def build(coll):
 
     def rim(bm):
         k = len(prof)
-        grid(bm, lambda u, v: P(prof[round(v * k) % k][0], math.cos(u * TAU) * prof[round(v * k) % k][1], math.sin(u * TAU) * prof[round(v * k) % k][1]), 26, k)
+        grid(bm, lambda u, v: P(prof[round(v * k) % k][0], math.cos(u * TAU) * prof[round(v * k) % k][1], math.sin(u * TAU) * prof[round(v * k) % k][1]), 18, k)
     b.paint("rust", rim)
     b.rod("metal", (0, 0.3, 0), (0, 0.86, 0), 0.012, 6)
     b.rod("metal", (0.13, -0.15, 0.1), (0.13, 0.12, 0.1), 0.02).rod("metal", (0.13, 0.12, 0.1), (0.0, 0.8, 0.0), 0.005, 5)
@@ -262,7 +262,7 @@ def build(coll):
 
     b = B("flagpole")
     b.paint("white", lambda bm: tube(bm, [(0, 0, 0), (0, 3, 0), (0, 6, 0)], [0.06, 0.052, 0.04], 12))
-    b.paint("yellow", lambda bm: ellipsoid(bm, (0, 6.08, 0), (0.09, 0.09, 0.09), 14, 10))
+    b.paint("yellow", lambda bm: ellipsoid(bm, (0, 6.08, 0), (0.09, 0.09, 0.09), 10, 7))
     b.paint("step", lambda bm: lathe([(0, 0.42), (0.1, 0.42), (0.13, 0.39), (0.13, 0.28), (0.24, 0.27), (0.27, 0.24)], 20)(bm))
     b.rod("metal", (0.07, 0.5, 0), (0.055, 5.9, 0), 0.006, 5)
     keep(b)
@@ -274,7 +274,7 @@ def build(coll):
     b = B("signPosts")
     for x in (-3, 3):
         b.rod("metal", (x, 0, 0.06), (x, 3.25, 0.06), 0.065, 12)
-        b.paint("yellow", lambda bm: ellipsoid(bm, (x, 3.33, 0.06), (0.09, 0.09, 0.09), 12, 8))
+        b.paint("yellow", lambda bm: ellipsoid(bm, (x, 3.33, 0.06), (0.09, 0.09, 0.09), 8, 6))
     for y in (1.56, 3.24):
         b.box("navy", (6.5, 0.09, 0.09), (0, y, 0.0), 0.02)
     for x in (-3.23, 3.23):
@@ -285,29 +285,29 @@ def build(coll):
     for x in (-3, 3):
         b.box("cream", (0.42, 2.3, 0.42), (x, 1.15, 0), 0.04).box("blue", (0.45, 0.9, 0.45), (x, 0.45, 0), 0.04)
         b.box("cream", (0.54, 0.1, 0.54), (x, 2.34, 0), 0.03)
-        b.paint("cream", lambda bm: ellipsoid(bm, (x, 2.5, 0), (0.17, 0.17, 0.17), 16, 10))
+        b.paint("cream", lambda bm: ellipsoid(bm, (x, 2.5, 0), (0.17, 0.17, 0.17), 10, 6))
     for sgn in (-1, 1):
         for i in range(6):
             x = sgn * (0.14 + i * 0.5)
             top = 1.72 + 0.32 * (i / 5) ** 2
             b.rod("navy", (x, 0.1, 0), (x, top, 0), 0.022)
-            b.paint("yellow", lambda bm: tube(bm, [(x, top + 0.02, 0), (x, top + 0.1, 0)], [0.034, 0.008], 8))
+            b.paint("yellow", lambda bm: tube(bm, [(x, top + 0.02, 0), (x, top + 0.1, 0)], [0.034, 0.008], 5, False))
         for y in (0.22, 0.95, 1.6):
             b.box("navy", (2.6, 0.05, 0.04), (sgn * 1.39, y, 0), 0.012)
-        b.paint("yellow", lambda bm: grid(bm, lambda u, v: P(sgn * 1.4 + math.cos(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 1.275 + math.sin(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 0.02 * math.sin(v * TAU)), 22, 6))
+        b.paint("yellow", lambda bm: grid(bm, lambda u, v: P(sgn * 1.4 + math.cos(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 1.275 + math.sin(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 0.02 * math.sin(v * TAU)), 14, 3))
     keep(b)
 
     # ------------------------------------------------ mango tree. Trunk and canopy are separate so the camera can fade the leaves.
     b = B("treeTrunk")
 
     def trunk(bm):
-        tube(bm, [(0, -0.05, 0), (0.02, 0.35, 0), (0.05, 1.1, 0.03), (0.0, 1.9, 0.05), (0, 2.7, 0)], [0.5, 0.36, 0.29, 0.27, 0.22], 12)
+        tube(bm, [(0, -0.05, 0), (0.02, 0.35, 0), (0.05, 1.1, 0.03), (0.0, 1.9, 0.05), (0, 2.7, 0)], [0.5, 0.36, 0.29, 0.27, 0.22], 9, False)
         for a, h, l in ((0.3, 1.75, 1.3), (2.4, 1.95, 1.2), (4.3, 1.85, 1.25)):
             c, s = math.cos(a), math.sin(a)
-            tube(bm, [(0, h - 0.15, 0), (c * l * 0.5, h + 0.35, s * l * 0.5), (c * l, h + 1.0, s * l)], [0.19, 0.14, 0.1], 9)
+            tube(bm, [(0, h - 0.15, 0), (c * l * 0.5, h + 0.35, s * l * 0.5), (c * l, h + 1.0, s * l)], [0.19, 0.14, 0.1], 6, False)
         for i in range(5):
             a = i * 1.26 + 0.4
-            tube(bm, [(math.cos(a) * 0.2, 0.3, math.sin(a) * 0.2), (math.cos(a) * 0.45, 0.06, math.sin(a) * 0.45), (math.cos(a) * 0.75, -0.04, math.sin(a) * 0.75)], [0.15, 0.11, 0.05], 8)
+            tube(bm, [(math.cos(a) * 0.2, 0.3, math.sin(a) * 0.2), (math.cos(a) * 0.45, 0.06, math.sin(a) * 0.45), (math.cos(a) * 0.75, -0.04, math.sin(a) * 0.75)], [0.15, 0.11, 0.05], 5, False)
     b.paint("bark", trunk)
     keep(b)
     blobs = [(0, 3.4, 0, 1.5), (1.1, 3.0, 0.4, 1.05), (-1.0, 3.1, -0.3, 1.15), (0.2, 3.0, 1.0, 1.05), (-0.3, 3.2, -1.0, 1.05), (0.4, 4.05, 0.2, 1.0),
@@ -316,7 +316,7 @@ def build(coll):
     for x, y, z, r in blobs:
         lumpy(bm, (x, y, z), r, 0.22, 0.75, 3, (1, 0.86, 1))
     can = obj_from_bm("treeCanopy", bm, [m["leaf"], m["leaf2"], m["mango"]], True, coll)
-    blob(can, 0.11, 2, 3600)
+    blob(can, 0.11, 2, 1500)
     can.data.shade_smooth()
     for p in can.data.polygons:   # sunlit clumps
         c = p.center
@@ -326,10 +326,10 @@ def build(coll):
     rnd = random.Random(8)
     bm.faces.ensure_lookup_table()
     under = [f for f in bm.faces if f.normal.z < -0.1]
-    for f in rnd.sample(under, min(16, len(under))):
+    for f in rnd.sample(under, min(11, len(under))):
         c = f.calc_center_median()
         n0 = set(bm.faces)
-        ellipsoid(bm, (c.x, c.z - 0.13, -c.y), (0.085, 0.12, 0.085), 10, 7)
+        ellipsoid(bm, (c.x, c.z - 0.13, -c.y), (0.085, 0.12, 0.085), 7, 5)
         for g in bm.faces:
             if g not in n0:
                 g.material_index = 2
@@ -371,23 +371,23 @@ def build(coll):
         b.box("navy", (1.76, 0.1, 2 * T + 0.08), (d, 2.28, 0), 0.02)
     # dark skirting along the classroom and veranda walls
     for x0, x1, z in ((-13.85, -T, -11 + T), (T, 13.85, -11 + T), (-13.85, -3.85, T), (-2.15, 2.15, T), (3.85, 13.85, T)):
-        b.box("navy", (x1 - x0, 0.13, 0.035), ((x0 + x1) / 2, 0.075, z + 0.012), 0.012, 1)
+        b.box("navy", (x1 - x0, 0.13, 0.035), ((x0 + x1) / 2, 0.075, z + 0.012), 0.012)
     # veranda pillars with a fat base and a capital
     for x in PILLARS:
-        b.box("cream", (0.34, WALL_H, 0.34), (x, WALL_H / 2, 4.1), 0.05, 3).box("blue", (0.40, 0.95, 0.40), (x, 0.475, 4.1), 0.045, 3)
+        b.box("cream", (0.34, WALL_H, 0.34), (x, WALL_H / 2, 4.1), 0.05).box("blue", (0.40, 0.95, 0.40), (x, 0.475, 4.1), 0.045)
         b.box("cream", (0.44, 0.07, 0.44), (x, 0.975, 4.1), 0.025).box("cream", (0.46, 0.1, 0.46), (x, 3.05, 4.1), 0.03)
     start = -13.9
     for g0, g1 in [*GAPS, (13.9, 13.9)]:
         ln = g0 - start
-        b.box("blue", (ln, 0.75, 0.2), (start + ln / 2, 0.375, 4.1), 0.02).box("cream", (ln + 0.04, 0.07, 0.32), (start + ln / 2, 0.78, 4.1), 0.025, 3)
+        b.box("blue", (ln, 0.75, 0.2), (start + ln / 2, 0.375, 4.1), 0.02).box("cream", (ln + 0.04, 0.07, 0.32), (start + ln / 2, 0.78, 4.1), 0.025)
         start = g1
     for g0, g1 in GAPS:
-        b.box("step", (g1 - g0, 0.12, 0.6), ((g0 + g1) / 2, 0.06, 4.55), 0.03, 3)
+        b.box("step", (g1 - g0, 0.12, 0.6), ((g0 + g1) / 2, 0.06, 4.55), 0.03)
     # beam, fascia and rafters under the tin roof
     b.box("woodDark", (28.4, 0.16, 0.14), (0, WALL_H - 0.02, 4.1), 0.02).box("navy", (29.4, 0.34, 0.07), (0, WALL_H - 0.08, 4.95), 0.015)
     for i in range(15):
         x = -14 + i * 2
-        b.box("woodDark", (0.08, 0.12, 1.3), (x, WALL_H + 0.05, 4.35), 0.012, 1, rot=Matrix.Rotation(-0.11, 4, "X"))
+        b.box("woodDark", (0.08, 0.12, 1.3), (x, WALL_H + 0.05, 4.35), 0.012, rot=Matrix.Rotation(-0.11, 4, "X"))
     # gable ends between the walls and the roof
     for x in (-14, 14):
         def gable(bm, x=x):
@@ -396,7 +396,7 @@ def build(coll):
                 q = [bm.verts.new(P(x + dx, y, z)) for z, y in pts]
                 bm.faces.new(q[::-1] if rev else q)
         b.paint("cream", gable, fix=False)
-    b.box("cream", (28.2, 1.72, 0.2), (0, 4.03, -11.05), 0.01, 1)
+    b.box("cream", (28.2, 1.72, 0.2), (0, 4.03, -11.05), 0.01)
     shell = keep(b, uv=0)
     # the painted wall picture: 3 m wide, full height
     me = shell.data
@@ -419,7 +419,7 @@ def build(coll):
             z = z0 + (z1 - z0) * v
             x = -nx / 2 + nx * u
             return P(x, 5.15 + (z + 11.9) * math.tan(slope) + 0.032 * math.cos(u * ridges * TAU) + 0.025 * (2 - row), z)
-        grid(bm, f, ridges * 4, 1, wrap=False, flip=True)
+        grid(bm, f, ridges * 3, 1, wrap=False, flip=True)
     roof = obj_from_bm("roof", bm, [m["roof"], m["rust"]], True, coll)
     rnd = random.Random(11)
     rusty = {(r, s) for r in range(3) for s in range(24) if rnd.random() < 0.17}
@@ -433,12 +433,12 @@ def build(coll):
     b = B("yardWall")
     for x0, x1, z0, z1 in ((-20, -3.2, 21, 21.3), (3.2, 20, 21, 21.3), (-20.3, -20, 4.2, 21.3), (20, 20.3, 4.2, 21.3), (-20.3, -14, 4.2, 4.5), (14, 20.3, 4.2, 4.5)):
         cx, cz, sx, sz = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
-        b.box("cream", (sx, 1.95, sz), (cx, 0.975, cz), 0.03).box("blue", (sx + 0.03, 0.8, sz + 0.03), (cx, 0.4, cz), 0.02)
-        b.box("cream", (sx + 0.12, 0.09, sz + 0.12), (cx, 1.98, cz), 0.03, 3)
+        b.box("cream", (sx, 1.95, sz), (cx, 0.975, cz), 0.03).box("blue", (sx + 0.03, 0.8, sz + 0.03), (cx, 0.4, cz), 0)
+        b.box("cream", (sx + 0.12, 0.09, sz + 0.12), (cx, 1.98, cz), 0.03)
         n = max(1, round(max(sx, sz) / 3.4))
         for i in range(n + 1):
             x, z = (x0 + sx * i / n, cz) if sx > sz else (cx, z0 + sz * i / n)
-            b.box("cream", (0.4, 2.12, 0.4), (x, 1.06, z), 0.04).box("blue", (0.43, 0.84, 0.43), (x, 0.42, z), 0.04)
+            b.box("cream", (0.4, 2.12, 0.4), (x, 1.06, z), 0.04).box("blue", (0.43, 0.84, 0.43), (x, 0.42, z), 0)
     keep(b)
     return out
 

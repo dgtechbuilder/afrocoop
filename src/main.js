@@ -6,7 +6,7 @@ import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
 import { dist2d } from "./nav.js";
-import { propMesh } from "./models.js";
+import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
 import { FollowCamera } from "./camera.js";
 
@@ -1076,6 +1076,7 @@ function updateCamera(dt) {
   if (pressed.has("KeyC")) cam.shoulderPref *= -1;
   const indoors = zoneOf(p.x, p.z) !== "yard";
   cam.update(dt, focus, { indoors, chars: game.chars, self: p });
+  updateDetail(game.chars, camera.position);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -1190,6 +1191,7 @@ function frame(now) {
     const t = now / 1000;
     camera.position.set(Math.sin(t * 0.08) * 16, 9, 14 + Math.cos(t * 0.08) * 6);
     camera.lookAt(0, 1, -2);
+    updateDetail(menuChars, camera.position);
     for (const f of W.fans) f.rotation.y += dt * 9;
   }
   pressed.clear();

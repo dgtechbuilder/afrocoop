@@ -23,6 +23,7 @@ export function zoneOf(x, z) {
 }
 
 const DESK_ROWS = [-9.3, -7.1, -4.9, -2.7]; // x for room A (mirrored for B)
+const INDOORS = { cast: false }; // the sun never reaches these, so they cast no shadow
 const CANOPY_Y = 3.3; // height of the canopy model's centre
 const DESK_COLS = [-9.2, -6.6, -4.0]; // z
 
@@ -100,9 +101,9 @@ export function buildWorld(scene) {
   }
 
   // Windows: louvred glass with burglar bars
-  for (const x of [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]) place("windowWide", x, 1.75, -11 + T, { opts: { cast: false } });
+  for (const x of [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]) place("windowWide", x, 1.75, -11 + T, { opts: INDOORS });
   for (const x of [-11.5, -7, 7, 11.5]) {
-    place("windowNarrow", x, 1.75, T, { opts: { cast: false } });
+    place("windowNarrow", x, 1.75, T, { opts: INDOORS });
     place("windowNarrow", x, 1.75, -T, { yaw: Math.PI });
   }
 
@@ -121,14 +122,14 @@ export function buildWorld(scene) {
     const s = room === "A" ? -1 : 1;
     for (const zf of [-8, -3.5]) {
       const fx = s * 7;
-      place("fanRod", fx, WALL_H - 0.2, zf, { opts: { cast: false } });
-      const blades = propMesh("fanBlades");
+      place("fanRod", fx, WALL_H - 0.2, zf, { opts: INDOORS });
+      const blades = propMesh("fanBlades", INDOORS);
       blades.position.set(fx, WALL_H - 0.4, zf);
       scene.add(blades);
       fans.push(blades);
     }
     for (const zf of [-9, -5.5, -2]) {
-      for (const xf of [4, 10]) place("tubeLight", s * xf, WALL_H - 0.06, zf, { opts: { cast: false } });
+      for (const xf of [4, 10]) place("tubeLight", s * xf, WALL_H - 0.06, zf, { opts: INDOORS });
     }
   }
 
@@ -142,7 +143,7 @@ export function buildWorld(scene) {
         const dx = rx * s;
         // A desk and its bench are one model, facing the board
         const bx = dx + 0.62 * s;
-        place("desk", dx, 0, cz, { yaw: room === "A" ? 0 : Math.PI });
+        place("desk", dx, 0, cz, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
         const minX = Math.min(dx - 0.28 * s, bx + 0.17 * s);
         const maxX = Math.max(dx - 0.28 * s, bx + 0.17 * s);
         w2.addBox(minX, maxX, cz - 0.68, cz + 0.68, { tall: false });
@@ -157,7 +158,7 @@ export function buildWorld(scene) {
             place("book", dx + (Math.random() - 0.5) * 0.1, 0.772, cz + bz, {
               yaw: (Math.random() - 0.5) * 0.4 + (room === "A" ? Math.PI : 0),
               color: exerciseColors[Math.floor(Math.random() * 5)],
-              opts: { cast: false },
+              opts: INDOORS,
             });
           }
         }
@@ -169,15 +170,15 @@ export function buildWorld(scene) {
     const bxw = ROOMS[room].boardX;
     const board = add(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshStandardMaterial({ map: TX.chalkboard(room), roughness: 0.95 }), bxw + 0.035 * s, 1.75, -5.5, { cast: false });
     board.rotation.y = room === "A" ? Math.PI / 2 : -Math.PI / 2;
-    place("boardFrame", bxw, 1.75, -5.5, { yaw: board.rotation.y, opts: { cast: false } });
+    place("boardFrame", bxw, 1.75, -5.5, { yaw: board.rotation.y, opts: INDOORS });
     itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -4.5, room, kind: "chalk" });
     itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -6.6, room, kind: "chalk" });
 
     const tdx = -11.6 * s;
-    place("teacherDesk", tdx, 0, -8.6, { yaw: room === "A" ? 0 : Math.PI });
+    place("teacherDesk", tdx, 0, -8.6, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
     w2.addBox(tdx - 0.45, tdx + 0.45, -9.45, -7.75, { tall: false });
     // A tall cupboard at the back
-    place("cupboard", 13.5 * -s, 0, -9.9, { yaw: room === "A" ? Math.PI : 0 });
+    place("cupboard", 13.5 * -s, 0, -9.9, { yaw: room === "A" ? Math.PI : 0, opts: INDOORS });
     solid(0.5, 2.0, 1.4, 13.5 * -s, 1.0, -9.9);
     w2.addBox(Math.min(13.25 * -s, 13.75 * -s), Math.max(13.25 * -s, 13.75 * -s), -10.6, -9.2, { tall: false, h: 2.0 });
   }
@@ -201,7 +202,7 @@ export function buildWorld(scene) {
     const m = add(new THREE.PlaneGeometry(0.75, 1.0), new THREE.MeshStandardMaterial({ map: TX.poster(...p), roughness: 0.8 }), x, 1.95, z, { cast: false });
     m.rotation.y = rotY;
     m.rotation.z = (Math.random() - 0.5) * 0.06;
-    place("posterFrame", x, 1.95, z, { yaw: rotY, opts: { cast: false } });
+    place("posterFrame", x, 1.95, z, { yaw: rotY, opts: INDOORS });
   };
   // Inside classrooms
   for (const s of [-1, 1]) {

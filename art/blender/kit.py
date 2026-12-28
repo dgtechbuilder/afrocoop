@@ -166,6 +166,15 @@ def tube(bm, pts, radii, seg=12, caps=True, uv_scale=(1, 1)):
     return grid(bm, f, seg, n, cap0=caps, cap1=caps, uv=lambda u, v: (u * uv_scale[0], v * uv_scale[1]))
 
 
+def rod(bm, a, b, r, seg=6):
+    """Plain cylinder between two points, for bars and legs."""
+    a, b = P(*a), P(*b)
+    d = (b - a).normalized()
+    u = d.orthogonal().normalized()
+    w = d.cross(u)
+    grid(bm, lambda i, v: (b if v else a) + (u * math.cos(i * TAU) + w * math.sin(i * TAU)) * r, seg, 1, cap0=True, cap1=True)
+
+
 def rbox(bm, size, c, r=0.03, seg=2, rot_y=0.0, mat_index=0, rot=None):
     """Box with rounded edges. size and centre in game axes."""
     r = min(r, min(size) * 0.499)

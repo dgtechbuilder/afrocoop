@@ -129,7 +129,7 @@ export class Character {
 
     const rig = assemble(kind, names, colors, textures);
     this.rig = rig;
-    this.root.add(rig.root, ...rig.meshes);
+    this.root.add(rig.root, ...rig.meshes, rig.shadow);
     const b = rig.bones;
     this.body = b.body;
     this.head = b.head;
@@ -164,7 +164,7 @@ export class Character {
     if (this.ghost === on) return;
     this.ghost = on;
     this.root.traverse((o) => {
-      if (!o.isMesh || o === this.marker) return;
+      if (!o.isMesh || o === this.marker || o === this.rig.shadow) return;
       if (on) {
         o.userData.solidMat = o.material;
         if (!ghostCache.has(o.material)) {
@@ -175,7 +175,6 @@ export class Character {
           ghostCache.set(o.material, g);
         }
         o.material = ghostCache.get(o.material);
-        o.castShadow = true;
       } else if (o.userData.solidMat) {
         o.material = o.userData.solidMat;
       }
@@ -384,6 +383,8 @@ export class Character {
       this.root.position.set(this.x, this.y, this.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
+    // The roof keeps the sun out of the classrooms, so nobody in there needs a shadow
+    this.rig.shadow.visible = this.root.position.z > -0.6;
     this.speedNow *= 0.5;
   }
 
