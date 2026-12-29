@@ -588,7 +588,7 @@ function startGame(mode) {
     const r = pick(game.rivals).brain;
     chatLine("", "", `${game.rivals.map((x) => x.brain.name).join(", ")} (AI players) joined`);
     setTimeout(() => { if (game.running) chatLine(r.name, r.color, talkLine("start")); }, 1800);
-  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Class 5 and call out what I see. Three AI players are hiding.");
+  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Class 6 and call out what I see. Three AI players are hiding.");
 
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
