@@ -96,6 +96,9 @@ const game = {
   playerCaughtBy: null,
   playerCarrying: null,
   held: null,
+  escape: 0,       // class noise while a teacher carries you, 0 to 1; at 1 the teacher drops you
+  escapes: 0,
+  graceUntil: 0,   // teachers ignore you for a moment after an escape
   stats: {},
 
   say(ch, text, dur = 1.6) {
@@ -212,7 +215,7 @@ const game = {
     if (target.brain && target.brain.seat) target.brain.standUp();
     for (const s of game.seats) if (s.reserved === target) s.reserved = null;
     target.path = null;
-    if (target === game.player) standPlayerUp();
+    if (target === game.player) { standPlayerUp(); game.escape = 0; }
     target.action = null;
     target.pose = "carried";
     target.carriedBy = carrier.ch;
@@ -389,6 +392,12 @@ function fmtTime(s) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 function updateHUD() {
+  const carried = game.mode === "student" && game.player.pose === "carried";
+  $("escape").classList.toggle("show", carried);
+  if (carried) {
+    $("escape-key").textContent = touch.on ? "SHOUT" : window.Pad?.active ? Pad.name(3) : "R";
+    $("escape-fill").style.width = Math.min(100, game.escape * 100) + "%";
+  }
   $("clock").textContent = fmtTime(PERIOD - game.elapsed);
   if (game.now - (game.boardT || 0) > 0.4) { game.boardT = game.now; updateBoard(); }
   if (game.mode === "student") {
@@ -492,6 +501,7 @@ function clearGame() {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
+    escape: 0, escapes: 0, graceUntil: 0,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0 }, over: false, bellRung: false,
   });
   clearOverlays();
@@ -596,7 +606,7 @@ function endGame(title, sub) {
   const table = game.mode === "student" ? standings() : [];
   const place = table.findIndex((r) => r.me) + 1;
   $("end-stats").innerHTML = game.mode === "student"
-    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Times caught: ${game.strikes}`
+    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
     : `Troublemakers thrown out: <b>${game.caughtCount} / ${TROUBLEMAKERS}</b><br>Wrong students grabbed: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
   $("end").classList.remove("hidden");
   $("hud").classList.add("hidden");
@@ -828,6 +838,11 @@ function updatePlayer(dt) {
   if (keys.has("ArrowDown")) cam.pitch = Math.min(1.1, cam.pitch + dt * 1.2);
 
   p.running = false;
+  if (game.mode === "student" && p.pose === "carried") {
+    prompt("");
+    makeNoise(p, dt);
+    return;
+  }
   if (!game.playerFree() && !p.isPlayerTeacher) {
     prompt(game.playerCaughtBy ? "Busted! The teacher is coming for you..." : "");
     return;
@@ -862,6 +877,58 @@ function updatePlayer(dt) {
   if (game.mode === "student") hint = studentActions(p, dt, drumming);
   else hint = teacherActions(p, dt);
   prompt(hint);
+}
+
+// Carried by a teacher: tap R to get the class shouting. Classmates close by make each tap count for more, so it is
+// easiest inside the classroom and very hard once you are out in the yard. Fill the meter and the teacher drops you.
+const ESCAPE_POINTS = 100;
+const CHANTS = ["Weeeh!", "Let them go!", "Ooooooh!", "Haiya! Haiya!", "Put them down!", "Eeeeh, teacher!", "Woooi!"];
+let chantT = 0;
+function makeNoise(p, dt) {
+  chantT -= dt;
+  game.escape = Math.max(0, game.escape - 0.1 * dt);
+  if (!pressed.has("KeyR")) return;
+  let crowd = 0;
+  const near = [];
+  for (const s of game.students) {
+    if (s.brain.detention || ["carried", "flying", "dazed"].includes(s.pose) || dist2d(s.x, s.z, p.x, p.z) > 9) continue;
+    const muffled = world.sightBlocked(s.x, s.z, p.x, p.z);
+    crowd += muffled ? 0.5 : 1;
+    if (!muffled) near.push(s);
+  }
+  game.escape += (0.022 + 0.0035 * Math.min(10, crowd)) / (1 + 0.25 * game.escapes); // harder every time
+  Sound.play("chant", game.escape, crowd);
+  if (near.length) {
+    const s = pick(near);
+    if (!s.brain.rival && !s.action) s.play(s.pose === "sit" ? "drum" : "cheer", rand(0.8, 1.6));
+    if (chantT <= 0) {
+      chantT = 0.7;
+      game.say(s, pick(CHANTS), 1.3);
+      game.chaosEvent(s, p.x, p.z, "noise"); // everyone turns to look, and some run about
+    }
+  }
+  if (game.escape >= 1) escapeCarry(p);
+}
+function escapeCarry(p) {
+  const t = p.carriedBy;
+  const from = p.root.position.clone();
+  // Land behind the teacher, where they have just walked, so never inside a wall
+  const spot = { x: t.x - Math.sin(t.yaw) * 0.9, z: t.z - Math.cos(t.yaw) * 0.9 };
+  world.resolve(spot, p.radius);
+  if (world.sightBlocked(t.x, t.z, spot.x, spot.z)) { spot.x = t.x; spot.z = t.z; }
+  p.carriedBy = null;
+  p.action = null;
+  p.pose = "flying";
+  p.flight = { from, to: new THREE.Vector3(spot.x, 0, spot.z), t: 0, dur: 0.4, dropped: true };
+  game.playerCaughtBy = null;
+  game.escape = 0;
+  game.escapes++;
+  game.graceUntil = game.now + 4;
+  t.brain.dropTarget();
+  addScore(ESCAPE_POINTS, t.x, 2.4, t.z, "ESCAPED!");
+  Sound.play("ooh");
+  Sound.play("win");
+  banner("DROPPED!", "The class saved you. Blend in, quick!", 2.2);
 }
 
 function studentActions(p, dt, drumming) {
@@ -1012,6 +1079,22 @@ function updateCarried(c, dt) {
     const f = c.flight;
     f.t += dt;
     const k = Math.min(1, f.t / f.dur);
+    if (f.dropped) { // slipped out of the teacher's hands: swing upright and land on your feet
+      c.root.position.lerpVectors(f.from, f.to, k);
+      c.root.position.y = f.from.y * (1 - k * k);
+      c.root.rotation.x = (-Math.PI / 2) * (1 - k);
+      c.x = c.root.position.x;
+      c.z = c.root.position.z;
+      if (k >= 1) {
+        c.root.rotation.order = "XYZ";
+        c.yaw = c.root.rotation.y;
+        c.pose = "stand";
+        c.flight = null;
+        c.play("stumble", 0.4);
+        Sound.play("thud");
+      }
+      return;
+    }
     c.root.position.set(
       f.from.x + (f.to.x - f.from.x) * k,
       f.from.y + (f.to.y - f.from.y) * k + Math.sin(k * Math.PI) * 2.8,

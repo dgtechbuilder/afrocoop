@@ -33,7 +33,7 @@ Pad.init({
     $("help").innerHTML = on ? `Left stick move (push fully to run) · Right stick look · ${n(0)} interact · <span class="student-only">${n(2)} throw · ${n(1)} shove · Hold ${n(3)} drum</span><span class="teacher-only">${n(3)} shout "Silence!"</span> · ${n(9)} pause` : HELP;
   },
   rows: [["Move (push fully to run)", "Left stick", "WASD, Shift to run"], ["Look around", "Right stick", "Mouse or arrow keys"], ["Pick up, sit, grab, throw out", "{0}", "E"], ["Student: throw", "{2} or {7}", "Click or F"], ["Student: shove", "{1}", "Q"],
-    ["Student: drum. Teacher: shout", "{3} (hold to drum)", "R (hold to drum)"], ["Swap camera shoulder", "{4}", "C"], ["Zoom camera", "D-pad up / down", "Mouse wheel"], ["Sound on or off", "{11}", "M"], ["Pause", "{9}", "Esc"], ["This list", "{8}", "F2"]],
+    ["Student: drum. Teacher: shout", "{3} (hold to drum)", "R (hold to drum)"], ["Carried by a teacher: make the class noisy", "Tap {3}", "Tap R"], ["Swap camera shoulder", "{4}", "C"], ["Zoom camera", "D-pad up / down", "Mouse wheel"], ["Sound on or off", "{11}", "M"], ["Pause", "{9}", "Esc"], ["This list", "{8}", "F2"]],
   frame(list, dt, root) {
     if (!list.length) return;
     if (root || !game.running || game.over || game.paused) { if (held.size || (Pad.active && touch.mag)) drop(); return; }
@@ -122,6 +122,7 @@ $("t-pause").addEventListener("click", (e) => { pause(); e.preventDefault(); e.s
 
 // ---- keep the overlay in step with the game
 const promptEl = $("prompt");
+let drumShouts = false; // the drum button becomes SHOUT! while a teacher carries you
 function sync() {
   const live = touch.on && game.running && !game.over && !game.paused && !!game.player;
   if (ui.classList.contains("live") !== live) {
@@ -132,7 +133,9 @@ function sync() {
     const p = promptEl.classList.contains("show") ? promptEl.textContent : "";
     $("t-use").classList.toggle("hot", /^USE/.test(p));
     $("t-shove").classList.toggle("hot", /^SHOVE/.test(p));
-    $("t-drum").classList.toggle("hot", /^Hold DRUM/.test(p));
+    const carried = game.player.pose === "carried" && game.mode === "student";
+    if (carried !== drumShouts) { drumShouts = carried; $("t-drum").innerHTML = carried ? "SHOUT!" : "DRUM<br>(hold)"; }
+    $("t-drum").classList.toggle("hot", carried || /^Hold DRUM/.test(p));
     $("t-throw").classList.toggle("hot", !!game.held && game.mode === "student");
     $("t-throw").classList.toggle("cool", !game.held);
     $("t-shout").classList.toggle("cool", game.mode === "teacher" && game.shoutCd > 0);
