@@ -9,6 +9,7 @@ import { dist2d } from "./nav.js";
 import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
 import { FollowCamera } from "./camera.js";
+import { createMinigames } from "./minigames.js";
 
 const PERIOD = 240; // seconds in one lesson period
 const NPC_COUNT = 30;
@@ -98,6 +99,11 @@ const game = {
   held: null,
   escape: 0,       // class noise while a teacher carries you, 0 to 1; at 1 the teacher drops you
   escapes: 0,
+  noEscape: false, // seen throwing at a teacher: the class can't get you out of this carry
+  rowdy: 0,        // how wild the class is when you play a student, 0 to 100; at 100 a riot starts
+  riot: 0,         // seconds of riot left
+  riots: 0,        // riots so far: each one makes the next harder to start
+  streak: 0,       // baskets in a row
   graceUntil: 0,   // teachers ignore you for a moment after an escape
   stats: {},
 
@@ -131,6 +137,13 @@ const game = {
   },
   playerActing() {
     return game.player.actingUntil > game.now;
+  },
+  // How fast a teacher's suspicion of the player grows, on top of the usual rules in ai.js
+  watchRate(rate, sees, teacher) {
+    if (sees && !rate && Mini.aim) rate = 0.5; // an arm in the air looks bad
+    if (Mini.playing === "dance") rate = Math.min(rate, 2.4); // time to hop down, if you are quick
+    if (game.riot > 0) rate *= 0.45; // too much going on
+    return rate * (1 + 0.35 * teacher.anger);
   },
   playerRunning() {
     return game.player.running;
@@ -198,11 +211,14 @@ const game = {
     if (dist2d(r.x, r.z, game.player.x, game.player.z, r.y, game.player.y) < 14) Sound.play("whistle");
     chatLine("", "#1d3557", `${teacherBrain.name} caught ${r.brain.name}`);
   },
-  caught(p, teacherBrain) {
+  // locked: they were seen throwing at a teacher, so there is no shouting their way out
+  caught(p, teacherBrain, locked = false) {
     game.playerCaughtBy = teacherBrain;
+    game.noEscape = locked;
+    Mini.stop();
     Sound.play("whistle");
     Sound.play("caught");
-    banner("CAUGHT!", `${teacherBrain.name} saw you`, 2);
+    banner("CAUGHT!", locked ? "Throwing at a teacher? No way out of this one" : `${teacherBrain.name} saw you`, locked ? 2.8 : 2);
     if (game.held) dropHeld();
     standPlayerUp();
     p.play("cheer", 10); // hands up
@@ -326,7 +342,8 @@ function updateOverlays(dt) {
       t.eye.innerHTML = '<div class="fill"></div><div class="mark">👁</div>';
       layer.appendChild(t.eye);
     }
-    const show = game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy);
+    const show = game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy || b.anger > 0);
+    t.eye.classList.toggle("angry", b.anger > 0);
     t.headPos(headTmp);
     headTmp.y += 0.75 * t.root.scale.y;
     const s = project(headTmp);
@@ -336,7 +353,7 @@ function updateOverlays(dt) {
       t.eye.style.left = s.x + "px";
       t.eye.style.top = s.y + "px";
       t.eye.querySelector(".fill").style.height = (b.busy ? 100 : b.detection * 100) + "%";
-      t.eye.querySelector(".mark").textContent = b.busy ? "!" : "👁";
+      t.eye.querySelector(".mark").textContent = b.busy ? "!" : b.anger ? "💢" : "👁";
     }
   }
 }
@@ -376,11 +393,11 @@ function prompt(text) {
   const el = $("prompt");
   if (text && touch.on) {
     // keyboard hints become button hints on touch screens
-    text = text.replace(/^E: /, "USE: ").replace(/^Click or F: /, "THROW: ").replace(/^Q: /, "SHOVE: ").replace(/^Hold R: /, "Hold DRUM: ").replace(/ \(R\)$/, "");
+    text = text.replace(/^E: /, "USE: ").replace(/Click or F: /, "THROW: ").replace(/^G: start a Desk Band/, "BAND: start a Desk Band").replace(/^G: dance/, "DANCE: dance").replace(/^Q: /, "SHOVE: ").replace(/^Hold R: /, "Hold DRUM: ").replace(/ \(R\)$/, "");
   }
   if (text && window.Pad?.active) {
     const n = (i) => Pad.name(i) + ": ";
-    text = text.replace(/^E: /, n(0)).replace(/^Click or F: /, n(2)).replace(/^Q: /, n(1)).replace(/^Hold R: /, "Hold " + n(3));
+    text = text.replace(/^E: /, n(0)).replace(/Click or F: /, n(2)).replace(/^G: /, n(5)).replace(/ · Q: /, " · " + n(1)).replace(/^Q: /, n(1)).replace(/^Hold R: /, "Hold " + n(3));
   }
   if (text) {
     el.textContent = text;
@@ -395,23 +412,30 @@ function updateHUD() {
   const carried = game.mode === "student" && game.player.pose === "carried";
   $("escape").classList.toggle("show", carried);
   if (carried) {
+    $("escape").classList.toggle("locked", game.noEscape);
     $("escape-key").textContent = touch.on ? "SHOUT" : window.Pad?.active ? Pad.name(3) : "R";
     $("escape-fill").style.width = Math.min(100, game.escape * 100) + "%";
   }
+  $("crosshair").style.opacity = Mini.aim || Mini.playing ? 0 : 1;
   $("clock").textContent = fmtTime(PERIOD - game.elapsed);
   if (game.now - (game.boardT || 0) > 0.4) { game.boardT = game.now; updateBoard(); }
   if (game.mode === "student") {
+    $("chaos-label").textContent = game.riot > 0 ? "RIOT! DOUBLE POINTS" : "ROWDY CLASS";
+    $("chaos-fill").style.width = game.rowdy + "%";
+    $("chaos-wrap").classList.toggle("riot", game.riot > 0);
     const mult = comboMult();
     $("hud-left").innerHTML = `<div class="label">CHAOS POINTS</div><div class="big">${Math.floor(game.score)}</div>` +
       (game.combo > 1 ? `<div class="combo">Combo x${mult.toFixed(1)}</div>` : "");
     $("hud-right").innerHTML = `<div class="label">CAUGHT</div><div class="strikes">${[0, 1, 2].map((i) => `<span class="${i < game.strikes ? "on" : ""}">📛</span>`).join("")}</div>` +
-      `<div class="label" style="margin-top:4px">${game.held ? "Holding: " + game.held.kind : "Hands empty"}</div>`;
+      `<div class="label" style="margin-top:4px">${game.held ? "Holding: " + game.held.kind : "Hands empty"}</div>` +
+      (game.stats.baskets ? `<div class="label">Baskets: ${game.stats.baskets}${game.streak > 1 ? ` · ${game.streak} in a row` : ""}</div>` : "");
     const danger = Math.max(0, ...game.teachers.map((t) => t.brain.detection));
     $("vignette").style.opacity = game.playerCaughtBy ? 0.8 : danger * 0.9;
   } else {
     $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS OUT</div><div class="big">${game.caughtCount} / ${TROUBLEMAKERS}</div>` +
       `<div class="label">Wrong grabs: ${game.stats.wrong || 0}</div>`;
     $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : `Ready (${window.Pad?.active ? Pad.name(3) : "R"})`)}</div>`;
+    $("chaos-label").textContent = "CLASS CHAOS";
     $("chaos-fill").style.width = game.chaos + "%";
     $("vignette").style.opacity = game.chaos > 70 ? (game.chaos - 70) / 40 : 0;
   }
@@ -421,6 +445,7 @@ function updateHUD() {
 const keys = new Set();
 const pressed = new Set();
 let mouseDown = false;
+let mouseHeld = false;
 window.addEventListener("keydown", (e) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
   if (!keys.has(e.code)) pressed.add(e.code);
@@ -450,20 +475,24 @@ canvas.addEventListener("mousedown", (e) => {
     if (game.paused) resume();
     return;
   }
-  if (e.button === 0) mouseDown = true;
+  if (e.button === 0) mouseDown = mouseHeld = true;
 });
+window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseHeld = false; });
 document.addEventListener("pointerlockchange", () => {
   if (document.pointerLockElement !== canvas && game.running && !game.over) pause();
 });
 document.addEventListener("mousemove", (e) => {
   if (document.pointerLockElement !== canvas) return;
-  cam.yaw -= e.movementX * 0.0025;
-  cam.pitch = Math.max(-0.45, Math.min(1.1, cam.pitch + e.movementY * 0.002));
+  const fine = Mini.aim ? 0.6 : 1; // steadier while aiming
+  cam.yaw -= e.movementX * 0.0025 * fine;
+  cam.pitch = Math.max(-0.45, Math.min(1.1, cam.pitch + e.movementY * 0.002 * fine));
 });
 
 function pause() {
   if (!game.running || game.over) return;
   game.paused = true;
+  mouseHeld = false;
+  Mini.stopAim(); // or the throw would go off when you come back
   $("pause").classList.remove("hidden");
 }
 function resume() {
@@ -489,6 +518,9 @@ function spawnChar(look, x, z, y = 0) {
 }
 
 function clearGame() {
+  Mini.reset();
+  wantAim = false;
+  crumpleT = 0;
   for (const c of game.chars) {
     scene.remove(c.root);
     c.dispose();
@@ -502,8 +534,8 @@ function clearGame() {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
-    escape: 0, escapes: 0, graceUntil: 0,
-    stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0 }, over: false, bellRung: false,
+    escape: 0, escapes: 0, graceUntil: 0, noEscape: false, rowdy: 0, riot: 0, riots: 0, streak: 0,
+    stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0, baskets: 0, bestStreak: 0, bandBest: 0, danceBest: 0 }, over: false, bellRung: false,
   });
   clearOverlays();
   $("chat").innerHTML = "";
@@ -520,7 +552,7 @@ function startGame(mode) {
   game.mode = mode;
   document.body.classList.remove("mode-student", "mode-teacher");
   document.body.classList.add("mode-" + mode);
-  $("chaos-wrap").classList.toggle("hidden", mode !== "teacher");
+  $("chaos-wrap").classList.remove("hidden", "riot");
   $("crosshair").classList.toggle("hidden", mode !== "student");
 
   // Classmates: most at desks, some out on the veranda and in the yard
@@ -613,17 +645,17 @@ function endGame(title, sub) {
   const table = game.mode === "student" ? standings() : [];
   const place = table.findIndex((r) => r.me) + 1;
   $("end-stats").innerHTML = game.mode === "student"
-    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
+    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Baskets: ${s.baskets} (best run ${s.bestStreak}) · Desk Band: ${s.bandBest} in a row · Best dance: ${s.danceBest}<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
     : `Troublemakers thrown out: <b>${game.caughtCount} / ${TROUBLEMAKERS}</b><br>Wrong students grabbed: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
   $("end").classList.remove("hidden");
   $("hud").classList.add("hidden");
 }
 
 function studentRank(score) {
-  if (score >= 3000) return "Legend of Umoja: your name is on the board forever";
-  if (score >= 1800) return "Class Clown, first class honours";
-  if (score >= 900) return "Certified Noise Maker";
-  if (score >= 300) return "Mild Trouble";
+  if (score >= 5000) return "Legend of Umoja: your name is on the board forever";
+  if (score >= 3000) return "Class Clown, first class honours";
+  if (score >= 1500) return "Certified Noise Maker";
+  if (score >= 500) return "Mild Trouble";
   return "Model Student (boring!)";
 }
 
@@ -676,12 +708,13 @@ function dropHeld() {
   game.held = null;
 }
 function comboMult() {
-  return 1 + Math.min(4, Math.max(0, game.combo - 1)) * 0.5;
+  return (1 + Math.min(4, Math.max(0, game.combo - 1)) * 0.5) * (game.riot > 0 ? 2 : 1);
 }
-function addScore(base, x, y, z, label) {
+// flat: the combo doesn't multiply it (mini games have their own streaks), but a riot still does
+function addScore(base, x, y, z, label, flat = false) {
   game.combo++;
   game.comboT = 6;
-  const pts = Math.round(base * comboMult());
+  const pts = Math.round(base * (flat ? (game.riot > 0 ? 2 : 1) : comboMult()));
   game.score += pts;
   pop(x, y, z, `+${pts}${label ? " " + label : ""}`);
   if (game.combo > 1) Sound.play("combo", Math.min(6, game.combo));
@@ -691,25 +724,39 @@ function spawnProjectile(owner, kind, from, vel) {
   const mesh = itemMesh(kind);
   mesh.position.copy(from);
   scene.add(mesh);
-  game.projectiles.push({ owner, kind, mesh, pos: from.clone(), vel, life: 4, rest: false });
+  const pr = { owner, kind, mesh, from: from.clone(), pos: from.clone(), vel, life: 4, rest: false };
+  game.projectiles.push(pr);
   Sound.play("throw");
+  return pr;
 }
 
 const camDir = new THREE.Vector3();
+// Hold to aim, let go to throw. The dotted guide (minigames.js) shows exactly where it will land.
+function playerAim() {
+  const p = game.player;
+  camera.getWorldDirection(camDir);
+  p.yaw = Math.atan2(camDir.x, camDir.z);
+  Mini.aimWith(p, camDir);
+}
 function playerThrow() {
   const p = game.player;
   const h = game.held;
-  if (!h) return;
+  playerAim();
+  const plan = Mini.release();
   dropHeld();
-  camera.getWorldDirection(camDir);
-  p.yaw = Math.atan2(camDir.x, camDir.z);
   p.play("throw", 0.45);
-  const from = handPos(p);
-  from.y = Math.max(from.y, p.y + 1.0);
-  const vel = camDir.clone().multiplyScalar(12.5);
-  vel.y += 2.2;
-  spawnProjectile(p, h.kind, from, vel);
+  const pr = spawnProjectile(p, h.kind, plan.from, plan.vel);
+  pr.wantBin = plan.target === "bin" || Mini.bins.some((b) => plan.path[plan.path.length - 1].distanceTo(b.mesh.position) < 2);
   p.actingUntil = game.now + 0.9;
+  if (game.now < game.graceUntil) return;
+  // Any teacher looking at you as you let go has caught you
+  const witness = game.teachers.find((t) => !t.brain.busy && t.brain.canSee(p));
+  if (witness) catchPlayer(witness.brain, plan.target === "teacher");
+}
+function catchPlayer(teacherBrain, locked) {
+  teacherBrain.detection = 0;
+  game.caught(game.player, teacherBrain, locked);
+  teacherBrain.startChase(game.player);
 }
 
 function updateProjectiles(dt) {
@@ -718,32 +765,36 @@ function updateProjectiles(dt) {
     pr.life -= dt;
     const floor = () => world.surface(pr.pos.x, pr.pos.z, pr.pos.y + 0.5) + 0.06;
     if (!pr.rest) {
-      pr.vel.y -= 9.8 * dt;
-      pr.pos.addScaledVector(pr.vel, dt);
+      Mini.fly(pr, dt);
       pr.mesh.rotation.x += dt * 12;
       pr.mesh.rotation.y += dt * 9;
+      const rim = Mini.crossedRim(pr);
+      if (rim && rim.inside) {
+        pr.scored = true;
+        pr.life = 0;
+        Mini.basket(pr, rim.bin);
+      } else if (rim) { // clipped the rim
+        pr.pos.y = rim.bin.rim + 0.05;
+        const out = Math.atan2(pr.pos.x - rim.bin.x, pr.pos.z - rim.bin.z);
+        pr.vel.set(Math.sin(out) * 1.3, 1.6, Math.cos(out) * 1.3);
+        Sound.play("hit");
+      }
       // Hit someone?
-      for (const c of game.chars) {
-        if (c === pr.owner || c.pose === "carried" || c.pose === "flying") continue;
-        const s = c.root.scale.y;
-        const cy = c.y + (c.pose === "sit" ? 0.85 : c.pose === "mat" ? 0.55 : 0.78) * s;
-        const dx = pr.pos.x - c.x;
-        const dz = pr.pos.z - c.z;
-        const dy = pr.pos.y - cy;
-        if (dx * dx + dz * dz < (0.36 * s) ** 2 && Math.abs(dy) < 0.6 * s) {
-          onProjectileHit(pr, c);
-          pr.rest = true;
-          pr.vel.set(-pr.vel.x * 0.15, 1.5, -pr.vel.z * 0.15);
-          pr.hit = true;
-          break;
-        }
+      const c = pr.scored ? null : Mini.hitsChar(pr.pos, pr.owner);
+      if (c) {
+        onProjectileHit(pr, c);
+        pr.rest = true;
+        pr.vel.set(-pr.vel.x * 0.15, 1.5, -pr.vel.z * 0.15);
+        pr.hit = true;
       }
       // Walls and floor
       if (!pr.hit && (world.pointInTall(pr.pos.x, pr.pos.z, pr.pos.y) || pr.pos.y > W.ceilingAt(pr.pos.x, pr.pos.z, pr.pos.y - 0.3))) {
-        pr.pos.addScaledVector(pr.vel, -dt);
-        pr.vel.set(0, 0, 0);
-        pr.rest = true;
         Sound.play("hit");
+        if (!Mini.bank(pr)) {
+          pr.pos.set(pr.px, pr.py, pr.pz);
+          pr.vel.set(0, 0, 0);
+          pr.rest = true;
+        }
       }
       if (pr.pos.y < floor()) {
         pr.pos.y = floor();
@@ -759,6 +810,7 @@ function updateProjectiles(dt) {
       pr.pos.y = Math.max(floor(), pr.pos.y + pr.vel.y * dt);
     }
     pr.mesh.position.copy(pr.pos);
+    if (pr.rest) Mini.missed(pr);
     if (pr.life <= 0) {
       scene.remove(pr.mesh);
       game.projectiles.splice(i, 1);
@@ -772,11 +824,19 @@ function onProjectileHit(pr, c) {
   if (owner.brain && owner.brain.rival) owner.brain.landedHit(c);
   game.chaosEvent(owner, c.x, c.z, "hit");
   if (c.isTeacher || c.isPlayerTeacher) {
-    if (c.brain && c.brain.onHit) c.brain.onHit(owner.x, owner.z);
+    const byPlayer = owner === game.player && game.mode === "student";
+    // Seen doing it (when you threw, or because they turned round in time): caught, and no way out of the carry
+    if (byPlayer && !game.playerCaughtBy && game.now >= game.graceUntil && c.brain && !c.brain.busy && c.brain.canSee(owner)) catchPlayer(c.brain, true);
+    const seen = byPlayer && !!game.playerCaughtBy;
+    if (seen && !game.noEscape) { game.noEscape = true; banner("CAUGHT!", "You hit a teacher. No way out of this one", 2.8); }
+    if (c.brain && c.brain.onHit) c.brain.onHit(owner.x, owner.z, byPlayer && !seen);
     else game.say(c, "Hey!", 1);
-    if (owner === game.player && game.mode === "student") {
+    if (byPlayer && !seen) {
+      game.player.actingUntil = 0; // they didn't see who it was: sit still and look innocent
+      if (c.brain.anger > 1) banner(c.brain.anger > 2 ? "FURIOUS!" : "ANGRIER!", `${c.brain.name} is on the hunt`, 1.6);
+      Mini.rowdy(16);
       game.stats.teacherHits++;
-      addScore(150, c.x, c.y + 2.2, c.z, "TEACHER!");
+      addScore(100 + 50 * c.brain.anger, c.x, c.y + 2.2, c.z, "TEACHER!");
       Sound.play("ooh");
     }
     if (owner.brain && owner.brain.troublemaker) game.addChaos(8);
@@ -791,15 +851,22 @@ function onProjectileHit(pr, c) {
   game.noise(owner, c.x, c.z, 0.7);
   if (owner === game.player && game.mode === "student") {
     game.stats.hits++;
+    Mini.rowdy(4);
     addScore(50, c.x, c.y + 1.8, c.z);
   }
   if (owner.brain && owner.brain.troublemaker) game.addChaos(5);
   if (Math.random() < 0.5) Sound.play("laugh");
 }
 
+// ---------------------------------------------------------------- mini games
+const Mini = createMinigames({ game, W, scene, camera, touch, Sound, itemMesh, addScore, pop, banner, project });
+window.__mini = Mini;
+
 // ---------------------------------------------------------------- player control
 let drumNoiseT = 0;
 let drumEventT = 0;
+let crumpleT = 0;
+let wantAim = false; // the throw button is down and there is something to throw
 function nearestFreeSeat(p) {
   let best = null;
   let bd = 1.0;
@@ -866,7 +933,14 @@ function updatePlayer(dt) {
   let mx = fx * fwd - fz * str;
   let mz = fz * fwd + fx * str;
   const m = Math.hypot(mx, mz);
-  const drumming = game.mode === "student" && keys.has("KeyR");
+  const drumming = game.mode === "student" && keys.has("KeyR") && !Mini.aim;
+  if (Mini.playing) {
+    Mini.play(dt, { tap: pressed.has("KeyR"), leave: m > 0.3 || pressed.has("KeyG") || pressed.has("KeyE") });
+    prompt("");
+    if (Mini.playing) return;
+    pressed.delete("KeyE"); // that press was for leaving, not for grabbing something
+    pressed.delete("KeyG");
+  }
 
   if (m > 0 && p.pose === "sit" && !drumming) standPlayerUp();
   if (m > 0 && p.pose === "stand") {
@@ -902,6 +976,15 @@ let chantT = 0;
 function makeNoise(p, dt) {
   chantT -= dt;
   game.escape = Math.max(0, game.escape - 0.1 * dt);
+  if (game.noEscape) { // you threw at a teacher: nobody dares to help
+    game.escape = 0;
+    if (pressed.has("KeyR") && chantT <= 0) {
+      chantT = 1.6;
+      const s = game.students.find((c) => !["carried", "flying"].includes(c.pose) && dist2d(c.x, c.z, p.x, p.z, c.y, p.y) < 9);
+      if (s) game.say(s, pick(["You hit a TEACHER?!", "You're on your own!", "Eish... sorry, friend."]), 1.5);
+    }
+    return;
+  }
   if (!pressed.has("KeyR")) return;
   let crowd = 0;
   const near = [];
@@ -954,7 +1037,7 @@ function studentActions(p, dt, drumming) {
   const seat = p.pose === "stand" ? nearestFreeSeat(p) : null;
   if (it) hint = `E: grab the ${it.kind}`;
   else if (seat) hint = "E: sit down and act innocent";
-  else if (game.held) hint = `Click or F: throw the ${game.held.kind}`;
+  else if (game.held) hint = `Click or F: hold to aim the ${game.held.kind}, let go to throw`;
   if (pressed.has("KeyE")) {
     if (it) {
       it.available = false;
@@ -969,7 +1052,33 @@ function studentActions(p, dt, drumming) {
       sitPlayer(seat);
     }
   }
-  if ((pressed.has("KeyF") || mouseDown) && game.held) playerThrow();
+  // Throwing. With empty hands at a desk, tear a page out of an exercise book first.
+  const trigger = pressed.has("KeyF") || mouseDown, holding = keys.has("KeyF") || mouseHeld;
+  const atDesk = p.pose === "sit" || game.nearDesk(p.x, p.z, p.y);
+  if (crumpleT > 0) {
+    crumpleT -= dt;
+    if (crumpleT <= 0 && !game.held) {
+      const mesh = itemMesh("paper");
+      mesh.position.set(0, -0.02, 0.05);
+      p.handR.add(mesh);
+      game.held = { kind: "paper", mesh };
+      wantAim = holding; // still holding: go straight on to aiming
+    }
+  } else if (trigger && !game.held && atDesk) {
+    crumpleT = 0.35;
+    p.play("bang", 0.35);
+    Sound.play("crumple");
+  } else if (trigger && game.held) wantAim = true;
+  if (wantAim && !game.held) { wantAim = false; Mini.stopAim(); }
+  if (wantAim) {
+    if (pressed.has("KeyQ")) { wantAim = false; Mini.stopAim(); pressed.delete("KeyQ"); } // changed your mind
+    else if (holding) { playerAim(); return touch.on ? "" : "Let go to throw · Q: cancel"; }
+    else { wantAim = false; playerThrow(); return ""; }
+  } else if (p.pose === "sit" && p.seat && p.acting !== "throw") p.yaw = p.seat.yaw; // face the front again
+
+  // G: a mini game
+  const offer = Mini.offer(p);
+  if (pressed.has("KeyG") && offer && !wantAim) { Mini.start(p); return ""; }
 
   // Q: shove
   if (pressed.has("KeyQ") && p.pose === "stand") {
@@ -978,6 +1087,7 @@ function studentActions(p, dt, drumming) {
       p.yaw = Math.atan2(v.x - p.x, v.z - p.z);
       game.shove(p, v);
       game.stats.shoves++;
+      Mini.rowdy(3);
       p.actingUntil = game.now + 0.9;
       addScore(30, v.x, v.y + 1.6, v.z);
     }
@@ -997,6 +1107,7 @@ function studentActions(p, dt, drumming) {
       Sound.play("bang");
       game.noise(p, p.x, p.z, 1);
       game.score += 5 * comboMult();
+      Mini.rowdy(1);
     }
     if (drumEventT <= 0) {
       drumEventT = 1.6;
@@ -1010,6 +1121,7 @@ function studentActions(p, dt, drumming) {
   } else if (p.acting === "drum") {
     p.action = null;
   }
+  if (!hint && offer && !drumming) hint = offer === "band" ? "G: start a Desk Band · Click or F: tear out some paper" : "G: dance on the desk";
   if (!hint && canDrum && !drumming) hint = "Hold R: drum on the desk";
   return hint;
 }
@@ -1160,6 +1272,7 @@ function updateCarried(c, dt) {
 
 // ---------------------------------------------------------------- camera
 const focus = new THREE.Vector3();
+let aimRise = 0;
 function updateCamera(dt) {
   const p = game.player;
   const s = p.root.scale.y;
@@ -1167,8 +1280,11 @@ function updateCamera(dt) {
     focus.copy(p.root.position);
     focus.y += 0.4;
   } else {
-    focus.set(p.x, p.y + (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
+    focus.set(p.x, p.y + p.lift + (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
   }
+  // Look over your own head while aiming
+  aimRise += ((Mini.aim ? 0.6 : 0) - aimRise) * Math.min(1, dt * 8);
+  focus.y += aimRise;
   if (pressed.has("KeyC")) cam.shoulderPref *= -1;
   const indoors = zoneOf(p.x, p.z, p.y) !== "yard" && zoneOf(p.x, p.z, p.y) !== "cafeteria";
   sunlight.follow(p.x, p.z);
@@ -1237,7 +1353,10 @@ function update(dt) {
     updateCarried(c, dt);
     c.update(dt);
   }
-  updateProjectiles(dt);
+  // Short steps, so fast paper can't jump over a bin or through a head
+  const steps = Math.ceil(dt * 60);
+  for (let i = 0; i < steps; i++) updateProjectiles(dt / steps);
+  Mini.update(dt);
 
   for (const it of items) {
     if (!it.available) {
@@ -1290,6 +1409,7 @@ function frame(now) {
     updateCamera(dt);
     updateHUD();
     updateOverlays(dt);
+    Mini.overlay();
   } else if (!game.running && !game.player) {
     // Menu: a slow fly-around of the school
     const t = now / 1000;
@@ -1344,8 +1464,10 @@ window.__step = (n = 1, dt = 1 / 30) => {
     updateCamera(dt);
     updateOverlays(dt);
     pressed.clear();
+    mouseDown = false;
   }
   updateHUD();
+  Mini.overlay();
   renderer.render(scene, camera);
 };
 window.__keys = { down: (k) => { keys.add(k); testPressed.add(k); }, up: (k) => keys.delete(k) };
@@ -1363,6 +1485,6 @@ window.__camCheck = () => {
   return { blocked: hits.length > 0, inside, aboveCeiling: p.y > ceil, dist: +len.toFixed(2), y: +p.y.toFixed(2) };
 };
 // Hooks for touch.js (on-screen controls)
-window.__ctl = { keys, pressed, cam, game, touch, pause, resume, toMenu, Sound, prompt };
+window.__ctl = { Mini, keys, pressed, cam, game, touch, pause, resume, toMenu, Sound, prompt };
 
 requestAnimationFrame(frame);

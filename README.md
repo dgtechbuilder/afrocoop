@@ -25,9 +25,18 @@ Blend in. Score chaos points without a teacher seeing you do it.
 - Teachers writing on the board have their backs to the class. That's your moment.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
-- Hitting a teacher with paper is worth the most, but they'll come looking.
+- Hold throw to aim. The dotted line shows where the paper will land: green for the dustbin, orange for a teacher, yellow for a classmate. Empty hands at a desk? The same button tears out a page first. A raised arm slowly makes a watching teacher suspicious.
+- If a teacher is looking at you as you let go, you're caught on the spot.
+- Hitting a teacher is worth the most. If they didn't see who threw it they get angrier (three levels): they watch further and wider, notice faster and run faster. If they did see, you're carried out and shouting won't save you.
 - Caught? While the teacher carries you, tap R to get the class shouting. Fill the noise meter before you reach the yard and the teacher drops you: no strike, and 100 bonus points. Classmates nearby make each tap count for more, so start early. It gets harder each time.
 - Thrown out three times and you're sent home. The lesson lasts four minutes.
+
+#### Mini games
+
+- **Paper basketball**: throw paper into the dustbin in the corner near the teacher. Long shots, shots off the paper backboard and several in a row score more.
+- **Desk Band** (sitting down): tap when a dot reaches the ring. It follows the beat of the music. Every four hits in a row bring in another classmate, and a big band makes it hard to tell who is making the noise. Rests are free while a teacher is looking.
+- **Desk Dance** (standing at a desk): points pile up faster the longer you dance, but you only keep them if you hop down before a teacher catches you.
+- All of it fills the **rowdy class** meter. Past about a third, classmates start throwing paper themselves. When it is full there is a 12 second riot: a paper war, double points, and teachers too busy to notice much.
 
 ### As a teacher
 
@@ -48,7 +57,8 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 | C | Swap the camera to the other shoulder |
 | Shift | Run |
 | E | Pick up an item, sit at a desk, grab a student, throw them out |
-| Click or F | Throw what you're holding |
+| Hold click or F | Aim; let go to throw (Q cancels). With empty hands at a desk, tear out some paper |
+| G | Start or stop a mini game: Desk Band when sitting, Desk Dance at a desk |
 | Q | Shove a classmate |
 | Hold R | Drum on the desk (student) / shout "Silence!" (teacher) |
 | Tap R while carried | Make the class noisy so the teacher drops you |
@@ -65,6 +75,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/world.js`: lays out the school (four classes in a ring, cafeteria, ramp, stair, compound), with floor heights, collision, signs and lighting. Class and teacher names are in `CLASSES`
 - `src/character.js`: picks each character's uniform, hair and colours, and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
+- `src/minigames.js`: paper basketball with its aiming guide, Desk Band, Desk Dance and the rowdy class meter
 - `src/nav.js`: collision, line of sight and the waypoint graph, on two floors joined by a ramp and a stair
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises
@@ -83,6 +94,7 @@ pip install bpy                               # Blender as a Python module (or r
 python art/blender/characters.py              # bodies, uniforms, hair, faces and the rig
 python art/blender/school.py                  # furniture and items, plus the building and compound (circle.py)
 node art/blender/export_layout.cjs            # copies the game's layout and signs for the previews (needs Playwright)
+python art/blender/minigames.py               # the dustbin and paper backboard
 python art/blender/showcase.py out/           # a .blend with every part and a dressed school, plus preview renders
 ```
 

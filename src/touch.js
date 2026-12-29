@@ -1,6 +1,6 @@
 // Noise Makers: on-screen touch controls (joystick, drag-to-look, action buttons).
 // Feeds the same keys / pressed / cam objects that the keyboard and mouse use.
-const { keys, pressed, cam, game, touch, pause, Sound } = window.__ctl;
+const { keys, pressed, cam, game, touch, pause, Sound, Mini } = window.__ctl;
 
 const $ = (id) => document.getElementById(id);
 const ui = $("touch-ui"), look = $("t-look"), stickZone = $("t-stick"), base = $("t-base"), knob = $("t-knob");
@@ -9,7 +9,7 @@ const R = 50;                                   // joystick travel in px
 function setTouch(on) {
   touch.on = on;
   document.body.classList.toggle("touch", on);
-  if (!on) { touch.fwd = touch.str = touch.mag = 0; keys.delete("KeyR"); }
+  if (!on) { touch.fwd = touch.str = touch.mag = 0; keys.delete("KeyR"); keys.delete("KeyF"); }
 }
 setTouch(touch.on);
 
@@ -30,9 +30,9 @@ Pad.init({
     drop();
     if (on) { setTouch(false); Sound.unlock(); }
     const n = Pad.name;
-    $("help").innerHTML = on ? `Left stick move (push fully to run) · Right stick look · ${n(0)} interact · <span class="student-only">${n(2)} throw · ${n(1)} shove · Hold ${n(3)} drum</span><span class="teacher-only">${n(3)} shout "Silence!"</span> · ${n(9)} pause` : HELP;
+    $("help").innerHTML = on ? `Left stick move (push fully to run) · Right stick look · ${n(0)} interact · <span class="student-only">Hold ${n(2)} aim, let go to throw · ${n(5)} mini game · ${n(1)} shove · Hold ${n(3)} drum</span><span class="teacher-only">${n(3)} shout "Silence!"</span> · ${n(9)} pause` : HELP;
   },
-  rows: [["Move (push fully to run)", "Left stick", "WASD, Shift to run"], ["Look around", "Right stick", "Mouse or arrow keys"], ["Pick up, sit, grab, throw out", "{0}", "E"], ["Student: throw", "{2} or {7}", "Click or F"], ["Student: shove", "{1}", "Q"],
+  rows: [["Move (push fully to run)", "Left stick", "WASD, Shift to run"], ["Look around", "Right stick", "Mouse or arrow keys"], ["Pick up, sit, grab, throw out", "{0}", "E"], ["Student: throw (hold to aim, let go)", "{2} or {7}", "Click or F"], ["Student: Desk Band (sitting) or dance (at a desk)", "{5}", "G"], ["Student: shove", "{1}", "Q"],
     ["Student: drum. Teacher: shout", "{3} (hold to drum)", "R (hold to drum)"], ["Carried by a teacher: make the class noisy", "Tap {3}", "Tap R"], ["Swap camera shoulder", "{4}", "C"], ["Zoom camera", "D-pad up / down", "Mouse wheel"], ["Sound on or off", "{11}", "M"], ["Pause", "{9}", "Esc"], ["This list", "{8}", "F2"]],
   frame(list, dt, root) {
     if (!list.length) return;
@@ -49,17 +49,18 @@ Pad.init({
       const z = (on(13) ? 1 : 0) - (on(12) ? 1 : 0);
       if (z) cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom + z * 3 * dt));
     }
-    hold("KeyR", act); hold("ShiftLeft", run);
+    hold("KeyR", act); hold("KeyF", on(2) || on(7)); hold("ShiftLeft", run);
     if (hit(0)) pressed.add("KeyE");
     if (hit(2) || hit(7)) pressed.add("KeyF");
     if (hit(1)) pressed.add("KeyQ");
     if (hit(3)) pressed.add("KeyR");
+    if (hit(5)) pressed.add("KeyG");
     if (hit(4)) pressed.add("KeyC");
     if (hit(11)) pressed.add("KeyM");
   },
 });
 window.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && !touch.on) setTouch(true); }, true);
-window.addEventListener("keydown", (e) => { if (e.isTrusted && touch.on && /^(Key[WASDEFQRM]|Arrow|Shift)/.test(e.code)) setTouch(false); }, true);
+window.addEventListener("keydown", (e) => { if (e.isTrusted && touch.on && /^(Key[WASDEFGQRM]|Arrow|Shift)/.test(e.code)) setTouch(false); }, true);
 
 // ---- joystick (floating: appears where the thumb lands inside the left zone)
 let stickId = null, ox = 0, oy = 0;
@@ -115,29 +116,51 @@ function holdKey(id, code) {
   const up = (e) => { if (e.pointerId !== pid) return; pid = null; el.classList.remove("held"); keys.delete(code); };
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, up);
 }
-tapKey("t-use", "KeyE"); tapKey("t-throw", "KeyF"); tapKey("t-shove", "KeyQ"); tapKey("t-shout", "KeyR");
-holdKey("t-drum", "KeyR");
+tapKey("t-use", "KeyE"); tapKey("t-shove", "KeyQ"); tapKey("t-shout", "KeyR");
+holdKey("t-drum", "KeyR"); tapKey("t-game", "KeyG");
+// THROW: hold and slide the same thumb to aim, let go to throw
+holdKey("t-throw", "KeyF");
+let ax = 0, ay = 0;
+$("t-throw").addEventListener("pointerdown", (e) => { ax = e.clientX; ay = e.clientY; });
+$("t-throw").addEventListener("pointermove", (e) => {
+  if (!keys.has("KeyF")) return;
+  cam.yaw -= (e.clientX - ax) * 0.0035;
+  cam.pitch = Math.max(-0.45, Math.min(1.1, cam.pitch + (e.clientY - ay) * 0.0022));
+  ax = e.clientX; ay = e.clientY; e.preventDefault();
+});
 $("t-pause").addEventListener("pointerdown", (e) => { e.stopPropagation(); });
 $("t-pause").addEventListener("click", (e) => { pause(); e.preventDefault(); e.stopPropagation(); });
 
 // ---- keep the overlay in step with the game
 const promptEl = $("prompt");
-let drumShouts = false; // the drum button becomes SHOUT! while a teacher carries you
+let drumText = "";
 function sync() {
   const live = touch.on && game.running && !game.over && !game.paused && !!game.player;
   if (ui.classList.contains("live") !== live) {
     ui.classList.toggle("live", live);
-    if (!live) { touch.fwd = touch.str = touch.mag = 0; keys.delete("KeyR"); stickId = lookId = null; homeStick(); }
+    if (!live) { touch.fwd = touch.str = touch.mag = 0; keys.delete("KeyR"); keys.delete("KeyF"); stickId = lookId = null; homeStick(); }
   }
   if (live) {
     const p = promptEl.classList.contains("show") ? promptEl.textContent : "";
     $("t-use").classList.toggle("hot", /^USE/.test(p));
     $("t-shove").classList.toggle("hot", /^SHOVE/.test(p));
     const carried = game.player.pose === "carried" && game.mode === "student";
-    if (carried !== drumShouts) { drumShouts = carried; $("t-drum").innerHTML = carried ? "SHOUT!" : "DRUM<br>(hold)"; }
-    $("t-drum").classList.toggle("hot", carried || /^Hold DRUM/.test(p));
+    const playing = Mini.playing, band = playing === "band", offer = game.mode === "student" && !carried ? Mini.offer(game.player) : null;
+    // The drum button becomes SHOUT! while a teacher carries you, and TAP! in the Desk Band
+    const drum = carried ? (game.noEscape ? "NO<br>ESCAPE" : "SHOUT!") : band ? "TAP!" : "DRUM<br>(hold)";
+    if (drum !== drumText) $("t-drum").innerHTML = drumText = drum;
+    $("t-drum").classList.toggle("hot", (carried && !game.noEscape) || /^Hold DRUM/.test(p));
+    $("t-drum").classList.toggle("big", band);
     $("t-throw").classList.toggle("hot", !!game.held && game.mode === "student");
-    $("t-throw").classList.toggle("cool", !game.held);
+    $("t-throw").classList.toggle("cool", !game.held && game.player.pose !== "sit");
+    $("t-throw").textContent = game.held || game.player.pose !== "sit" ? "THROW" : "PAPER";
+    $("t-shove").textContent = Mini.aim ? "CANCEL" : "SHOVE";
+    const label = band ? "STOP" : playing ? "HOP DOWN" : offer === "dance" ? "DANCE" : "BAND";
+    if ($("t-game").textContent !== label) $("t-game").textContent = label;
+    $("t-game").classList.toggle("gone", !playing && !offer);
+    $("t-game").classList.toggle("hot", playing === "dance");
+    ui.classList.toggle("playing", !!playing);
+    $("t-drum").classList.toggle("gone", playing === "dance");
     $("t-shout").classList.toggle("cool", game.mode === "teacher" && game.shoutCd > 0);
   }
   requestAnimationFrame(sync);

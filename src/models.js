@@ -60,7 +60,7 @@ export async function loadModels(onBytes = () => {}) {
   const loader = new GLTFLoader();
   const load = async (name) =>
     loader.parseAsync(await fetchModel(new URL(`../assets/models/${name}.glb`, import.meta.url).href, onBytes), "");
-  const [school, ...sets] = await Promise.all(["school", ...LEVELS].map(load));
+  const [school, minigames, ...sets] = await Promise.all(["school", "minigames", ...LEVELS].map(load));
 
   for (const kind of ["s", "t"]) {
     const kit = { root: null, names: [], inverses: null, levels: [] };
@@ -84,7 +84,7 @@ export async function loadModels(onBytes = () => {}) {
     kits[kind] = kit;
   }
 
-  for (const node of school.scene.children) {
+  for (const node of [...school.scene.children, ...minigames.scene.children]) {
     const list = [];
     node.traverse((o) => {
       if (!o.isMesh) return;

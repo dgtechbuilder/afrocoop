@@ -20,6 +20,7 @@ export const LINES = {
   chat: ["Did you do the homework?", "Lend me your ruler.", "Break time is soon.", "My mum packed chapati!", "Who has a pen?", "I'm so hungry.", "Football after class?"],
   teacherCatch: ["YOU! Come here!", "I saw you!", "Out of my class!", "Noise maker!", "Ah-ah! Not in my lesson!"],
   teacherHit: ["WHO THREW THAT?!", "Who is that?!", "Somebody will confess!"],
+  teacherAngry: ["WHO DID THAT?! Stand up!", "I will find you!", "You people! ENOUGH!", "Nobody is going for break!"],
   teacherNoise: ["What is that noise?", "SILENCE!", "Keep quiet!", "Who is making noise?"],
   teacherBoard: ["Copy this into your books.", "Eyes on the board.", "This will be in the exam!", "Are we together?"],
   teacherDrop: ["SILENCE! All of you!", "WHO IS SHOUTING?!", "Enough! ENOUGH!", "This class! Ah-ah!"],
@@ -273,6 +274,8 @@ export class TeacherBrain {
     this.state = room ? "board" : "patrol";
     this.timer = rand(2, 5);
     this.detection = 0;
+    this.anger = 0; // 0 to 3: how many paper hits they are fuming about
+    this.angerT = 0;
     this.lastNoise = game.noises.length;
     this.target = null;
     this.patrolIdx = 0;
@@ -294,6 +297,8 @@ export class TeacherBrain {
 
   canSee(c, range = 15, fov = 0.95) {
     const ch = this.ch;
+    range += this.anger * 1.5; // an angry teacher watches harder
+    fov += this.anger * 0.1;
     const d = dist2d(ch.x, ch.z, c.x, c.z, ch.y, c.y);
     if (d > range) return false;
     if (d > 1.2 && angleDiff(angleTo(ch, c.x, c.z), this.lookDir()) > fov) return false;
@@ -332,10 +337,18 @@ export class TeacherBrain {
     }, 1.9, false, y);
   }
 
-  onHit(fromX, fromZ) {
-    this.ch.yaw = angleTo(this.ch, fromX, fromZ);
-    this.ch.play("stumble", 0.4);
-    this.investigate(fromX, fromZ, LINES.teacherHit[Math.floor(Math.random() * LINES.teacherHit.length)]);
+  // Hit by paper. There is a moment before they turn round, which is the thrower's chance to look innocent.
+  onHit(fromX, fromZ, angrier = false) {
+    if (angrier) { this.anger = Math.min(3, this.anger + 1); this.angerT = 22; }
+    if (this.busy) return;
+    this.ch.path = null;
+    this.moving = false;
+    this.then = null;
+    this.ch.headYawTarget = 0;
+    this.ch.play("stumble", 0.6);
+    this.state = "hit";
+    this.timer = 0.9 - this.anger * 0.1;
+    this.hitFrom = [fromX, fromZ];
   }
 
   startChase(target) {
@@ -365,10 +378,15 @@ export class TeacherBrain {
     const g = this.game;
     const p = g.player;
 
+    if (this.angerT > 0) {
+      this.angerT -= dt;
+      if (this.angerT <= 0 && --this.anger > 0) this.angerT = 12; // cools down one step at a time
+    }
+
     // Hearing
     while (this.lastNoise < g.noises.length) {
       const n = g.noises[this.lastNoise++];
-      if (this.busy || ["investigate", "looking"].includes(this.state)) continue;
+      if (this.busy || ["investigate", "looking", "hit"].includes(this.state)) continue;
       const blocked = g.world.sightBlocked(ch.x, ch.z, n.x, n.z, ch.y, n.y);
       const range = (blocked ? 7 : 14) * n.loud;
       if (dist2d(ch.x, ch.z, n.x, n.z, ch.y, n.y) < range && Math.random() < 0.6) {
@@ -383,6 +401,7 @@ export class TeacherBrain {
       let rate = 0;
       if (sees && g.playerActing()) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
       else if (sees && g.playerRunning() && !g.chaosNearby(p.x, p.z)) rate = 0.6;
+      rate = g.watchRate(rate, sees, this);
       this.seesPlayer = sees;
       this.detection = rate > 0 ? Math.min(1, this.detection + rate * dt) : Math.max(0, this.detection - dt * 0.25);
       if (this.detection >= 1) {
@@ -454,6 +473,14 @@ export class TeacherBrain {
       case "stroll":
         if (!this.moving) this.home();
         break;
+      case "hit":
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          const [x, z] = this.hitFrom;
+          ch.yaw = angleTo(ch, x, z);
+          this.investigate(x, z, pick(this.anger > 1 ? LINES.teacherAngry : LINES.teacherHit));
+        }
+        break;
       case "looking":
         this.timer -= dt;
         if (this.timer <= 0) this.home();
@@ -463,7 +490,7 @@ export class TeacherBrain {
         this.repath -= dt;
         if (this.repath <= 0) {
           this.repath = 0.4;
-          this.goTo(t.x, t.z, null, 3.4, true, t.y);
+          this.goTo(t.x, t.z, null, 3.4 + this.anger * 0.4, true, t.y);
         }
         if (dist2d(ch.x, ch.z, t.x, t.z, ch.y, t.y) < 1.3) {
           this.moving = false;
@@ -482,7 +509,7 @@ export class TeacherBrain {
       }
       case "carry":
         // A noisy class slows the teacher down
-        if (this.target === g.player) this.speed = CARRY_SPEED * (1 - 0.35 * g.escape);
+        if (this.target === g.player) this.speed = g.noEscape ? CARRY_SPEED * 1.3 : CARRY_SPEED * (1 - 0.35 * g.escape);
         break;
       case "throwing":
         this.timer -= dt;

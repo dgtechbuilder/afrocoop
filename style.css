@@ -215,7 +215,7 @@ body.mode-teacher .student-only, body.mode-student .teacher-only { display: none
 body.touch #prompt { bottom: auto; top: calc(58px + env(safe-area-inset-top)); }
 body.touch #escape { width: 230px; font-size: 14px; padding: 7px 12px 10px; bottom: calc(16px + env(safe-area-inset-bottom)); }
 @media (orientation: portrait) { body.touch #escape { bottom: calc(214px + env(safe-area-inset-bottom)); } }
-body.touch.mode-teacher #prompt { top: calc(92px + env(safe-area-inset-top)); }
+body.touch #hud #prompt { top: calc(92px + env(safe-area-inset-top)); }
 @media (max-height: 340px) {
   #t-use { width: 70px; height: 70px; font-size: 15px; bottom: calc(14px + env(safe-area-inset-bottom)); }
   #t-throw { width: 54px; height: 54px; right: calc(98px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); font-size: 11px; }
@@ -266,3 +266,49 @@ body.touch .kb-only { display: none; }
 .sound-btn { font-size: 15px; padding: 7px 18px; }
 #menu .sound-btn { margin: 6px 0 12px; }
 #pause .sound-btn { display: block; margin: 20px auto 6px; }
+
+/* ---------- classroom mini games ---------- */
+#chaos-wrap.riot #chaos-label { color: #c0392b; }
+#chaos-wrap.riot #chaos-bar { animation: riot .18s linear infinite alternate; }
+@keyframes riot { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+.eye.angry { background: #ffd0c4; border-color: #c0392b; }
+#escape.locked > div:first-child { display: none; }
+#escape.locked #escape-bar { height: auto; margin: 0; background: none; }
+#escape.locked #escape-fill { width: 100% !important; background: none; }
+#escape.locked #escape-fill::after { content: "You threw paper at a teacher. No escape!"; }
+#mini {
+  position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); width: 360px; padding: 8px 14px 10px; text-align: center;
+  background: rgba(29, 53, 87, 0.92); color: #fff; border-radius: 18px; font-weight: bold; font-size: 15px;
+}
+#mini-title { font-size: 16px; letter-spacing: .5px; }
+#mini-lane { position: relative; height: 44px; margin: 6px 0; border-radius: 22px; background: rgba(255,255,255,.16); overflow: hidden; }
+#mini-lane.stop { background: #c0392b; }
+#mini-ring { position: absolute; left: 14px; top: 2px; width: 40px; height: 40px; border: 4px solid #f2c230; border-radius: 50%; }
+#mini-ring.perfect { animation: ring-hit .22s; background: #3ddc68; }
+#mini-ring.good { animation: ring-hit .22s; background: #f2c230; }
+#mini-ring.miss { animation: ring-hit .22s; background: #ff5a36; }
+@keyframes ring-hit { from { transform: scale(1.35); } to { transform: scale(1); background: transparent; } }
+#mini .note { position: absolute; left: -11px; top: 11px; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid #2e86de; }
+#mini-pot { height: 100%; width: 0; border-radius: 22px; background: linear-gradient(90deg, #f2c230, #e67e22, #c0392b); }
+#mini.band #mini-pot, #mini.dance #mini-ring { display: none; }
+#warn { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); display: none; padding: 6px 16px; border-radius: 18px; font-weight: 900; font-size: 18px; white-space: nowrap; color: #1d3557; background: #f2c230; }
+#warn.show { display: block; }
+#warn.look { background: #c0392b; color: #fff; }
+#bin-mark { position: absolute; display: none; transform: translate(-50%, -100%); padding: 2px 9px; border-radius: 10px; background: rgba(255,255,255,.92); color: #1d3557; font-weight: 800; font-size: 14px; white-space: nowrap; }
+#bin-mark.show { display: block; }
+#t-game { width: 64px; height: 64px; right: calc(176px + env(safe-area-inset-right)); bottom: calc(90px + env(safe-area-inset-bottom)); font-size: 12px; background: #d9f5e0; }
+#t-game.gone, #t-drum.gone { display: none; }
+#touch-ui.playing #t-throw, #touch-ui.playing #t-use, #touch-ui.playing #t-shove { display: none; }
+#t-drum.big { width: 112px; height: 112px; right: calc(20px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: 22px; background: #f2c230; }
+body.touch #mini { bottom: calc(10px + env(safe-area-inset-bottom)); width: min(320px, 46vw); font-size: 13px; padding: 6px 12px 8px; }
+body.touch #mini-title { font-size: 14px; }
+@media (orientation: portrait) {
+  #t-game { right: calc(20px + env(safe-area-inset-right)); bottom: calc(198px + env(safe-area-inset-bottom)); }
+  body.touch #mini { bottom: auto; left: 8px; top: calc(80px + env(safe-area-inset-top)); width: calc(100% - 64px); transform: none; }
+  body.touch.mini-on #board, body.touch.mini-on #chat { display: none; }
+  body.touch #warn { top: 34%; }
+}
+@media (max-height: 340px) {
+  #t-game { width: 54px; height: 54px; right: calc(148px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom)); font-size: 11px; }
+  #t-drum.big { width: 96px; height: 96px; }
+}

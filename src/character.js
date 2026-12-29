@@ -84,6 +84,7 @@ export class Character {
     this.x = 0;
     this.z = 0;
     this.y = 0;
+    this.lift = 0; // height above the floor, when up on a desk
     this.yaw = 0;
     this.vx = 0;
     this.vz = 0;
@@ -298,6 +299,30 @@ export class Character {
           elbow = k < 0.4 ? -0.9 : -0.1;
           smile = 0.8;
           break;
+        case "aim": // arm back, ready to throw
+          armRx = -2.7 + Math.sin(a.t * 5) * 0.06;
+          armRz = 0.25;
+          elbow = -0.9;
+          armLx = -1.2;
+          lean = -0.08;
+          smile = 0.7;
+          break;
+        case "dance": {
+          const b = a.t * 11.7; // two steps to a beat of the score
+          armLx = armRx = -2.6;
+          armLz = -0.5 + Math.sin(b) * 0.5;
+          armRz = 0.5 + Math.sin(b) * 0.5;
+          elbow = -0.6 + Math.cos(b) * 0.3;
+          legL = Math.max(0, Math.sin(b)) * -0.7;
+          legR = Math.max(0, -Math.sin(b)) * -0.7;
+          kneeL = -legL;
+          kneeR = -legR;
+          roll = Math.sin(b) * 0.16;
+          bodyY += Math.abs(Math.sin(b)) * 0.07;
+          smile = 1.1;
+          browUp = 0.012;
+          break;
+        }
         case "bang":
           armLx = armRx = -1.1 + Math.sin(a.t * 28) * 0.45;
           elbow = -0.5;
@@ -388,7 +413,7 @@ export class Character {
     this.brows.position.y = this.browY + browUp;
 
     if (this.pose !== "carried" && this.pose !== "flying") {
-      this.root.position.set(this.x, this.y, this.z);
+      this.root.position.set(this.x, this.y + this.lift, this.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
     // The roof keeps the sun off the first floor, so nobody up there needs a shadow
