@@ -52,7 +52,6 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 | Q | Shove a classmate |
 | Hold R | Drum on the desk (student) / shout "Silence!" (teacher) |
 | Tap R while carried | Make the class noisy so the teacher drops you |
-| M | Mute |
 | M | Sound on or off (also a button on the menu and pause screens) |
 | Esc | Pause |
 
