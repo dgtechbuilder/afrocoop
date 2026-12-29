@@ -99,6 +99,11 @@ body.mode-student .teacher-only, body.mode-teacher .student-only { display: none
 }
 .eye .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #c0392b; }
 .eye .mark { position: relative; font-weight: 900; font-size: 18px; line-height: 24px; color: #1d3557; }
+.teacher-mark {
+  position: absolute; z-index: 1; transform: translate(-50%, -100%); height: 46px; line-height: 46px;
+  font-size: 50px; font-weight: 900; color: #ffd21f;
+  -webkit-text-stroke: 7px #1d3557; paint-order: stroke fill;
+}
 .nametag {
   position: absolute; transform: translate(-50%, -100%); font-size: 12px; font-weight: bold; color: #fff;
   background: rgba(29,53,87,0.75); padding: 1px 7px; border-radius: 8px; white-space: nowrap;
