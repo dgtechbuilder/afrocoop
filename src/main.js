@@ -271,7 +271,9 @@ function canCameraSee({ x, z, y }) {
   return !world.sightBlocked(camera.position.x, camera.position.z, x, z, camera.position.y - 1.15, y);
 }
 const headTmp = new THREE.Vector3();
+const MARK_H = 46; // height in pixels of the yellow "!" over a teacher, see .teacher-mark
 function updateOverlays(dt) {
+  camera.updateMatrixWorld(); // the camera has just moved, so labels would otherwise trail a frame behind
   for (const c of game.chars) {
     if (!c.bubble) continue;
     c.bubble.t -= dt;
@@ -287,7 +289,9 @@ function updateOverlays(dt) {
     const show = s.visible && !far && canCameraSee(c);
     c.bubble.el.style.display = show ? "block" : "none";
     if (show) c.bubble.el.style.left = s.x + "px";
-    if (show) c.bubble.el.style.top = s.y + "px";
+    // A teacher's speech sits above their "!" and eye
+    const lift = c.isTeacher && !c.isPlayer ? MARK_H + (c.eye && c.eye.style.display === "block" ? 34 : 0) : 0;
+    if (show) c.bubble.el.style.top = s.y - lift + "px";
   }
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i];
@@ -319,27 +323,33 @@ function updateOverlays(dt) {
     r.tag.style.display = show ? "block" : "none";
     if (show) { r.tag.style.left = s.x + "px"; r.tag.style.top = s.y + "px"; }
   }
-  // Teacher eyes: shows when a teacher can see you, and fills red as they notice you misbehaving.
+  // Teachers always carry a yellow "!" over their heads, whatever they are doing. It is drawn on top of the
+  // 3D view with no sight check, so it shows through every wall and floor at any distance.
+  // The eye above it shows when a teacher can see you, and fills red as they notice you misbehaving.
   for (const t of game.teachers) {
     const b = t.brain;
-    if (!t.eye) {
+    if (!t.mark) {
+      t.mark = document.createElement("div");
+      t.mark.className = "teacher-mark";
+      t.mark.textContent = "!";
       t.eye = document.createElement("div");
       t.eye.className = "eye";
       t.eye.innerHTML = '<div class="fill"></div><div class="mark">👁</div>';
-      layer.appendChild(t.eye);
+      layer.append(t.mark, t.eye);
     }
-    const show = game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy);
     t.headPos(headTmp);
-    headTmp.y += 0.75 * t.root.scale.y;
+    headTmp.y += 0.55 * t.root.scale.y;
     const s = project(headTmp);
-    const vis = show && s.visible;
-    t.eye.style.display = vis ? "block" : "none";
-    if (vis) {
-      t.eye.style.left = s.x + "px";
-      t.eye.style.top = s.y + "px";
-      t.eye.querySelector(".fill").style.height = (b.busy ? 100 : b.detection * 100) + "%";
-      t.eye.querySelector(".mark").textContent = b.busy ? "!" : "👁";
-    }
+    const eye = s.visible && game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy);
+    t.mark.style.display = s.visible ? "block" : "none";
+    t.eye.style.display = eye ? "block" : "none";
+    if (!s.visible) continue;
+    // Stay on screen when a teacher is so close, or so high up, that their head is past the top edge
+    const y = Math.max(s.y, MARK_H + (eye ? 40 : 6));
+    t.mark.style.left = t.eye.style.left = s.x + "px";
+    t.mark.style.top = y + "px";
+    t.eye.style.top = y - MARK_H + "px";
+    if (eye) t.eye.querySelector(".fill").style.height = (b.busy ? 100 : b.detection * 100) + "%";
   }
 }
 function clearOverlays() {
