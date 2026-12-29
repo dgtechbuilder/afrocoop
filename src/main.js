@@ -553,6 +553,7 @@ function startGame(mode) {
     const p = spawnChar(randomStudentLook(), 0, 0);
     p.brain = { out: false };
     p.marker.visible = true;
+    p.isPlayer = true;
     game.player = p;
     const seat = seats.find((s) => s.room === "A") || seats.pop();
     sitPlayer(seat);
@@ -563,6 +564,7 @@ function startGame(mode) {
     p.brain = { out: false };
     p.marker.visible = true;
     p.isPlayerTeacher = true;
+    p.isPlayer = true;
     game.player = p;
     cam.yaw = Math.PI;
     p.yaw = Math.PI;
@@ -863,14 +865,18 @@ function updatePlayer(dt) {
     mx /= m;
     mz /= m;
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight") || (stick && touch.mag > 0.88);
-    let speed = run ? 3.5 : 1.45;
-    if (game.playerCarrying) speed = run ? 2.2 : 1.4;
-    p.x += mx * speed * dt;
-    p.z += mz * speed * dt;
+    let speed = run ? 7 : 2.9;
+    if (game.playerCarrying) speed = run ? 4.4 : 2.8;
     p.faceToward(mx, mz, dt, 12);
     p.speedNow = speed;
     p.running = run;
-    world.resolve(p, p.radius * 0.85);
+    // Move in short steps, so a sprint on a slow frame can't jump through a wall
+    const steps = Math.ceil((speed * dt) / 0.12);
+    for (let i = 0; i < steps; i++) {
+      p.x += (mx * speed * dt) / steps;
+      p.z += (mz * speed * dt) / steps;
+      world.resolve(p, p.radius * 0.85);
+    }
   }
 
   let hint = "";

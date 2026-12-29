@@ -6,12 +6,14 @@ import { World2D } from "./nav.js";
 import { PropBatch, propParts, propMesh } from "./models.js";
 import * as TX from "./textures.js";
 
-export const WALL_H = 3.2;
+export const WALL_H = 4.48; // ceiling height
+const END = 16; // x of the two end walls
+const BACK = -13.2; // z of the back wall
 
 // Room layout (metres). Classroom A is on the left, B on the right, both open onto the veranda.
 export const ROOMS = {
-  A: { minX: -14, maxX: 0, minZ: -11, maxZ: 0, door: -3, boardX: -13.85, face: -1 },
-  B: { minX: 0, maxX: 14, minZ: -11, maxZ: 0, door: 3, boardX: 13.85, face: 1 },
+  A: { minX: -END, maxX: 0, minZ: BACK, maxZ: 0, door: -3, boardX: -END + 0.15, boardZ: BACK / 2, face: -1 },
+  B: { minX: 0, maxX: END, minZ: BACK, maxZ: 0, door: 3, boardX: END - 0.15, boardZ: BACK / 2, face: 1 },
 };
 export const HALL = { minZ: 0, maxZ: 4.2 };
 export const YARD_THROW = { x: 0, z: 12.5 }; // where caught students land
@@ -22,7 +24,8 @@ export function zoneOf(x, z) {
   return "yard";
 }
 
-const DESK_ROWS = [-9.3, -7.1, -4.9, -2.7]; // x for room A (mirrored for B)
+// About 3 m is left between the desks and every wall, so the follow camera has room behind the player.
+const DESK_ROWS = [-11.3, -9.1, -6.9, -4.7]; // x for room A (mirrored for B)
 const INDOORS = { cast: false }; // the sun never reaches these, so they cast no shadow
 const CANOPY_Y = 3.3; // height of the canopy model's centre
 const DESK_COLS = [-9.2, -6.6, -4.0]; // z
@@ -37,7 +40,7 @@ export function buildWorld(scene) {
 
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
   const M = {
-    ceiling: mat("#fbf7ee", { emissive: "#efe9dc", emissiveIntensity: 0.55 }),
+    ceiling: mat("#fbf7ee", { emissive: "#efe9dc", emissiveIntensity: 0.55, side: THREE.DoubleSide }),
   };
   const batch = new PropBatch();
   const place = (name, x, y, z, o) => batch.place(name, x, y, z, o);
@@ -76,7 +79,7 @@ export function buildWorld(scene) {
 
   // ---------------------------------------------------------------- ground
   const floorTex = TX.redFloor();
-  const floor = add(new THREE.PlaneGeometry(28.6, 15.4), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35, metalness: 0.05 }), 0, 0.01, -3.5, { cast: false });
+  const floor = add(new THREE.PlaneGeometry(2 * END + 0.6, 4.4 - BACK), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35, metalness: 0.05 }), 0, 0.01, (4.0 + BACK) / 2, { cast: false });
   floor.rotation.x = -Math.PI / 2;
   const yard = add(new THREE.PlaneGeometry(80, 60), new THREE.MeshStandardMaterial({ map: TX.dirt(), roughness: 1 }), 0, 0, 10, { cast: false });
   yard.rotation.x = -Math.PI / 2;
@@ -84,14 +87,14 @@ export function buildWorld(scene) {
   // ---------------------------------------------------------------- walls
   const T = 0.15;
   for (const n of ["shell", "roof", "yardWall"]) scene.add(propMesh(n));
-  wall(-14.3, 14.3, -11 - T, -11 + T); // back wall
-  wall(-14 - T, -14 + T, -11, 4.2); // left end
-  wall(14 - T, 14 + T, -11, 4.2); // right end
-  wall(-T, T, -11, 0); // partition between classrooms
+  wall(-END - 0.3, END + 0.3, BACK - T, BACK + T); // back wall
+  wall(-END - T, -END + T, BACK, 4.2); // left end
+  wall(END - T, END + T, BACK, 4.2); // right end
+  wall(-T, T, BACK, 0); // partition between classrooms
   // Front wall with doors
-  wall(-14, ROOMS.A.door - 0.8, -T, T);
+  wall(-END, ROOMS.A.door - 0.8, -T, T);
   wall(ROOMS.A.door + 0.8, ROOMS.B.door - 0.8, -T, T);
-  wall(ROOMS.B.door + 0.8, 14, -T, T);
+  wall(ROOMS.B.door + 0.8, END, -T, T);
   for (const d of [ROOMS.A.door, ROOMS.B.door]) {
     // Lintel above the door and a door leaf swung open against the wall
     solid(1.6, WALL_H - 2.25, 2 * T, d, 2.25 + (WALL_H - 2.25) / 2, 0);
@@ -101,35 +104,35 @@ export function buildWorld(scene) {
   }
 
   // Windows: louvred glass with burglar bars
-  for (const x of [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]) place("windowWide", x, 1.75, -11 + T, { opts: INDOORS });
-  for (const x of [-11.5, -7, 7, 11.5]) {
+  for (const x of [-13.2, -8.7, -4.2, 4.2, 8.7, 13.2]) place("windowWide", x, 1.75, BACK + T, { opts: INDOORS });
+  for (const x of [-12.9, -7.7, 7.7, 12.9]) {
     place("windowNarrow", x, 1.75, T, { opts: INDOORS });
     place("windowNarrow", x, 1.75, -T, { yaw: Math.PI });
   }
 
   // ---------------------------------------------------------------- ceilings, fans and lights
-  const ceil = add(new THREE.PlaneGeometry(28.3, 11), M.ceiling, 0, WALL_H, -5.5, { cast: false });
+  const ceil = add(new THREE.PlaneGeometry(2 * END + 0.3, -BACK), M.ceiling, 0, WALL_H, BACK / 2);
   ceil.rotation.x = Math.PI / 2;
   occ(ceil);
-  const vroof = add(new THREE.PlaneGeometry(28.3, 4.6), mat("#e9e2d4", { emissive: "#d9cfc0", emissiveIntensity: 0.5 }), 0, WALL_H - 0.02, 2.1, { cast: false });
+  const vroof = add(new THREE.PlaneGeometry(2 * END + 0.3, 4.6), mat("#e9e2d4", { emissive: "#d9cfc0", emissiveIntensity: 0.5, side: THREE.DoubleSide }), 0, WALL_H - 0.02, 2.1);
   vroof.rotation.x = Math.PI / 2;
   occ(vroof);
   // Stand-in for the tin roof above
-  const roof = solid(29.5, 0.05, 17, 0, WALL_H + 0.95, -3.4);
-  roof.rotation.x = 0.11;
+  const roof = solid(2 * END + 1.5, 0.05, 19.4, 0, 6.05, -4.45);
+  roof.rotation.x = 0.153;
 
   for (const room of ["A", "B"]) {
     const s = room === "A" ? -1 : 1;
-    for (const zf of [-8, -3.5]) {
-      const fx = s * 7;
-      place("fanRod", fx, WALL_H - 0.2, zf, { opts: INDOORS });
+    for (const zf of [-9.4, -3.8]) {
+      const fx = s * 8;
+      place("fanRod", fx, WALL_H - 1.0, zf, { opts: INDOORS });
       const blades = propMesh("fanBlades", INDOORS);
-      blades.position.set(fx, WALL_H - 0.4, zf);
+      blades.position.set(fx, WALL_H - 1.2, zf);
       scene.add(blades);
       fans.push(blades);
     }
-    for (const zf of [-9, -5.5, -2]) {
-      for (const xf of [4, 10]) place("tubeLight", s * xf, WALL_H - 0.06, zf, { opts: INDOORS });
+    for (const zf of [-10.8, -6.6, -2.4]) {
+      for (const xf of [4.5, 11.5]) place("tubeLight", s * xf, WALL_H - 0.95, zf, { opts: INDOORS });
     }
   }
 
@@ -167,20 +170,23 @@ export function buildWorld(scene) {
     }
 
     // Chalkboard and teacher's desk
-    const bxw = ROOMS[room].boardX;
-    const board = add(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshStandardMaterial({ map: TX.chalkboard(room), roughness: 0.95 }), bxw + 0.035 * s, 1.75, -5.5, { cast: false });
+    const { boardX: bxw, boardZ: bz0 } = ROOMS[room];
+    const board = add(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshStandardMaterial({ map: TX.chalkboard(room), roughness: 0.95 }), bxw + 0.035 * s, 1.75, bz0, { cast: false });
     board.rotation.y = room === "A" ? Math.PI / 2 : -Math.PI / 2;
-    place("boardFrame", bxw, 1.75, -5.5, { yaw: board.rotation.y, opts: INDOORS });
-    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -4.5, room, kind: "chalk" });
-    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: -6.6, room, kind: "chalk" });
+    place("boardFrame", bxw, 1.75, bz0, { yaw: board.rotation.y, opts: INDOORS });
+    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: bz0 + 1, room, kind: "chalk" });
+    itemSpots.push({ x: bxw + 0.1 * s, y: 0.64, z: bz0 - 1.1, room, kind: "chalk" });
 
-    const tdx = -11.6 * s;
-    place("teacherDesk", tdx, 0, -8.6, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
-    w2.addBox(tdx - 0.45, tdx + 0.45, -9.45, -7.75, { tall: false });
+    const tdx = -(END - 2.4) * s;
+    const tdz = -9.8;
+    place("teacherDesk", tdx, 0, tdz, { yaw: room === "A" ? 0 : Math.PI, opts: INDOORS });
+    w2.addBox(tdx - 0.45, tdx + 0.45, tdz - 0.85, tdz + 0.85, { tall: false });
     // A tall cupboard at the back
-    place("cupboard", 13.5 * -s, 0, -9.9, { yaw: room === "A" ? Math.PI : 0, opts: INDOORS });
-    solid(0.5, 2.0, 1.4, 13.5 * -s, 1.0, -9.9);
-    w2.addBox(Math.min(13.25 * -s, 13.75 * -s), Math.max(13.25 * -s, 13.75 * -s), -10.6, -9.2, { tall: false, h: 2.0 });
+    const cbx = (END - 0.5) * -s;
+    const cbz = BACK + 1.1;
+    place("cupboard", cbx, 0, cbz, { yaw: room === "A" ? Math.PI : 0, opts: INDOORS });
+    solid(0.5, 2.0, 1.4, cbx, 1.0, cbz);
+    w2.addBox(cbx - 0.25, cbx + 0.25, cbz - 0.7, cbz + 0.7, { tall: false, h: 2.0 });
   }
 
   // ---------------------------------------------------------------- posters
@@ -206,37 +212,37 @@ export function buildWorld(scene) {
   };
   // Inside classrooms
   for (const s of [-1, 1]) {
-    placePoster(s * 0.17 * 1, -8.5, s < 0 ? -Math.PI / 2 : Math.PI / 2);
-    placePoster(s * 0.17, -3.5, s < 0 ? -Math.PI / 2 : Math.PI / 2);
-    placePoster(s * 9.4, -10.84, 0);
-    placePoster(s * 5.5, -10.84, 0);
-    placePoster(s * 13.84, -1.8, s < 0 ? Math.PI / 2 : -Math.PI / 2);
+    placePoster(s * 0.17, -10, s < 0 ? -Math.PI / 2 : Math.PI / 2);
+    placePoster(s * 0.17, -4, s < 0 ? -Math.PI / 2 : Math.PI / 2);
+    placePoster(s * 10.95, BACK + 0.16, 0);
+    placePoster(s * 6.45, BACK + 0.16, 0);
+    placePoster(s * (END - 0.16), -1.8, s < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   // On the veranda side of the front wall
-  for (const x of [-9.2, -5, 0, 5, 9.2]) placePoster(x, 0.17, 0);
+  for (const x of [-10.3, -5.3, 0, 5.3, 10.3]) placePoster(x, 0.17, 0);
 
   // ---------------------------------------------------------------- veranda
-  const pillarXs = [-13.6, -10, -6, -2, 2, 6, 10, 13.6];
+  const pillarXs = [-15.6, -12.8, -10, -6, -2, 2, 6, 10, 12.8, 15.6];
   for (const x of pillarXs) {
     solid(0.35, WALL_H, 0.35, x, WALL_H / 2, 4.1);
     w2.addBox(x - 0.18, x + 0.18, 3.92, 4.28, { tall: false, h: WALL_H });
   }
   // Low wall with gaps for the steps
   const gaps = [[-9.2, -6.8], [-1, 1], [6.8, 9.2]];
-  let start = -13.9;
-  for (const [g0, g1] of [...gaps, [13.9, 13.9]]) {
+  let start = -END + 0.1;
+  for (const [g0, g1] of [...gaps, [END - 0.1, END - 0.1]]) {
     if (g0 > start) {
       w2.addBox(start, g0, 3.99, 4.21, { tall: false });
     }
     start = g1;
   }
   // Benches against the front wall
-  for (const x of [-11, 0, 11]) {
+  for (const x of [-12.9, 0, 12.9]) {
     place("bench", x, 0, 0.55);
     w2.addBox(x - 1, x + 1, 0.35, 0.75, { tall: false });
   }
   // The school bell: an old wheel rim hung from the veranda beam
-  place("bell", 12.4, 2.3, 4.0, { yaw: Math.PI / 2 });
+  place("bell", 14.2, 3.55, 4.0, { yaw: Math.PI / 2 });
 
   // ---------------------------------------------------------------- yard
   const yardWall = (minX, maxX, minZ, maxZ) => {
@@ -247,8 +253,8 @@ export function buildWorld(scene) {
   yardWall(3, 20, 21, 21.3);
   yardWall(-20.3, -20, 4.2, 21.3);
   yardWall(20, 20.3, 4.2, 21.3);
-  yardWall(-20.3, -14, 4.2, 4.5);
-  yardWall(14, 20.3, 4.2, 4.5);
+  yardWall(-20.3, -END, 4.2, 4.5);
+  yardWall(END, 20.3, 4.2, 4.5);
   // Gate
   for (const x of [-3, 3]) solid(0.4, 2.4, 0.4, x, 1.2, 21.15);
   place("gate", 0, 0, 21.15);
@@ -288,18 +294,18 @@ export function buildWorld(scene) {
 
   // ---------------------------------------------------------------- navigation graph
   for (const s of [-1, 1]) {
-    const aisleZ = [-10.37, -7.9, -5.3, -1.9];
+    const aisleZ = [-11.45, -7.9, -5.3, -1.7];
     for (const z of aisleZ) {
+      w2.addNode(s * 14.4, z);
       w2.addNode(s * 12.4, z);
-      w2.addNode(s * 10.3, z);
       // Nodes in the gaps between desk rows, so students can reach every bench
       for (const rx of DESK_ROWS) w2.addNode(-s * (rx + 1.35), z);
     }
     w2.addNode(s * 3, -0.6);
     w2.addNode(s * 3, 0.9);
-    w2.addNode(s * 12.4, -0.9);
+    w2.addNode(s * 14.4, -0.9);
   }
-  for (const x of [-12.5, -8, -4.5, 0, 4.5, 8, 12.5]) w2.addNode(x, 2.2);
+  for (const x of [-14.4, -11, -8, -4.5, 0, 4.5, 8, 11, 14.4]) w2.addNode(x, 2.2);
   for (const x of [-8, 0, 8]) w2.addNode(x, 5.0);
   for (const [x, z] of [[-11, 8], [-2, 9], [5, 9], [13, 8], [-12, 15], [0, 15], [12, 17], [-6, 18], [6, 18]]) w2.addNode(x, z);
   w2.buildGraph(0.3);
@@ -308,14 +314,14 @@ export function buildWorld(scene) {
   const hangouts = [
     { x: -11, z: 1.2, zone: "hall" }, { x: -6, z: 2.6, zone: "hall" }, { x: -1.5, z: 1.6, zone: "hall" },
     { x: 1.8, z: 2.8, zone: "hall" }, { x: 6.5, z: 1.4, zone: "hall" }, { x: 11, z: 2.4, zone: "hall" },
-    { x: -12.4, z: -1.0, zone: "A" }, { x: -2, z: -10.2, zone: "A" }, { x: 2, z: -10.2, zone: "B" }, { x: 12.4, z: -1.0, zone: "B" },
+    { x: -14.4, z: -1.0, zone: "A" }, { x: -2, z: -11.5, zone: "A" }, { x: 2, z: -11.5, zone: "B" }, { x: 14.4, z: -1.0, zone: "B" },
     { x: 8, z: 11.5, zone: "yard" }, { x: -9, z: 9, zone: "yard" }, { x: 3, z: 8, zone: "yard" },
   ];
 
   batch.addTo(scene, { book: "BookCover" });
 
   // Areas with a ceiling or roof overhead (the camera stays under these)
-  const roofs = [{ minX: -14.3, maxX: 14.3, minZ: -11.3, maxZ: 4.45, y: WALL_H }];
+  const roofs = [{ minX: -END - 0.3, maxX: END + 0.3, minZ: BACK - 0.3, maxZ: 4.45, y: WALL_H }];
 
   return { w2, occluders, fadeables, roofs, fans, seats, itemSpots, deskTops, hangouts, flag };
 }
@@ -341,12 +347,12 @@ export function addLights(scene) {
   sun.target.position.set(0, 0, 2);
   scene.add(sun, sun.target);
   // Soft fill inside the classrooms (the ceiling would otherwise darken them)
-  for (const x of [-7, 7]) {
-    const p = new THREE.PointLight("#fff8ec", 18, 16, 1.6);
-    p.position.set(x, 2.8, -5.5);
+  for (const x of [-8, 8]) {
+    const p = new THREE.PointLight("#fff8ec", 30, 20, 1.6);
+    p.position.set(x, 3.6, BACK / 2);
     scene.add(p);
   }
   const hall = new THREE.PointLight("#fff1dd", 10, 18, 1.6);
-  hall.position.set(0, 2.7, 2);
+  hall.position.set(0, 3.4, 2);
   scene.add(hall);
 }
