@@ -48,6 +48,16 @@ body { position: fixed; inset: 0; width: 100%; }
   font-weight: bold; font-size: 17px; opacity: 0; transition: opacity 0.15s;
 }
 #prompt.show { opacity: 1; }
+/* Class noise meter, shown while a teacher carries you */
+#escape {
+  position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: none; width: 300px; text-align: center;
+  background: rgba(29, 53, 87, 0.9); color: #fff; padding: 9px 16px 12px; border-radius: 18px; font-weight: bold; font-size: 17px;
+}
+#escape.show { display: block; }
+#escape-key { display: inline-block; background: #f2c230; color: #1d3557; border-radius: 8px; padding: 1px 9px; animation: ekey .22s ease-in-out infinite alternate; }
+@keyframes ekey { to { transform: translateY(3px) scale(.92); } }
+#escape-bar { height: 16px; border-radius: 8px; background: rgba(255,255,255,.25); overflow: hidden; margin-top: 8px; }
+#escape-fill { height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, #f2c230, #e67e22); }
 #banner {
   position: absolute; left: 0; right: 0; top: 26%; text-align: center;
   font-size: 64px; font-weight: 900; color: #fff;
@@ -203,6 +213,8 @@ body.touch #touch-ui.live { display: block; }
 body.mode-teacher #t-pause { top: calc(66px + env(safe-area-inset-top)); }
 body.mode-teacher .student-only, body.mode-student .teacher-only { display: none !important; }
 body.touch #prompt { bottom: auto; top: calc(58px + env(safe-area-inset-top)); }
+body.touch #escape { width: 230px; font-size: 14px; padding: 7px 12px 10px; bottom: calc(16px + env(safe-area-inset-bottom)); }
+@media (orientation: portrait) { body.touch #escape { bottom: calc(214px + env(safe-area-inset-bottom)); } }
 body.touch.mode-teacher #prompt { top: calc(92px + env(safe-area-inset-top)); }
 @media (max-height: 340px) {
   #t-use { width: 70px; height: 70px; font-size: 15px; bottom: calc(14px + env(safe-area-inset-bottom)); }

@@ -161,6 +161,8 @@ export const sfx = {
   bang: () => { tone(120, 60, 0.12, 0.5, "sine"); noise(0.08, 0.35, 600, 1); },
   shove: () => noise(0.15, 0.3, 400, 0.7),
   pickup: () => tone(880, 1320, 0.1, 0.18, "sine"),
+  // One shout from the class: higher and louder as the noise builds and more classmates join
+  chant: (level, n) => { crowd(0.28, 0.04 + 0.05 * level + 0.004 * Math.min(10, n), 200 + 140 * level, true); tone(120, 60, 0.1, 0.25 + 0.2 * level, "sine"); },
   ooh: () => crowd(0.9, 0.08, 200, true),
   laugh: () => {
     for (let i = 0; i < 4; i++) tone(420 + Math.random() * 120, 380, 0.09, 0.06, "triangle", i * 0.11);

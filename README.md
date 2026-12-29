@@ -26,7 +26,8 @@ Blend in. Score chaos points without a teacher seeing you do it.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
 - Hitting a teacher with paper is worth the most, but they'll come looking.
-- Caught three times and you're sent home. The lesson lasts four minutes.
+- Caught? While the teacher carries you, tap R to get the class shouting. Fill the noise meter before you reach the yard and the teacher drops you: no strike, and 100 bonus points. Classmates nearby make each tap count for more, so start early. It gets harder each time.
+- Thrown out three times and you're sent home. The lesson lasts four minutes.
 
 ### As a teacher
 
@@ -50,6 +51,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 | Click or F | Throw what you're holding |
 | Q | Shove a classmate |
 | Hold R | Drum on the desk (student) / shout "Silence!" (teacher) |
+| Tap R while carried | Make the class noisy so the teacher drops you |
 | M | Sound on or off (also a button on the menu and pause screens) |
 | Esc | Pause |
 
