@@ -21,6 +21,7 @@ export const LINES = {
   teacherHit: ["WHO THREW THAT?!", "Who is that?!", "Somebody will confess!"],
   teacherNoise: ["What is that noise?", "SILENCE!", "Keep quiet!", "Who is making noise?"],
   teacherBoard: ["Copy this into your books.", "Eyes on the board.", "This will be in the exam!", "Are we together?"],
+  teacherDrop: ["SILENCE! All of you!", "WHO IS SHOUTING?!", "Enough! ENOUGH!", "This class! Ah-ah!"],
   innocent: ["It wasn't me, sir!", "I was reading!", "Me? I'm innocent!", "Ask anyone!"],
   thrown: ["Wooooah!", "Nooo!", "Sorry teacher!"],
 };
@@ -340,6 +341,18 @@ export class TeacherBrain {
     this.ch.play("point", 0.8);
   }
 
+  // The class got too loud: let go of whoever is being carried and turn on the class instead
+  dropTarget() {
+    this.target = null;
+    this.moving = false;
+    this.then = null;
+    this.ch.path = null;
+    this.state = "looking";
+    this.timer = 3.5;
+    this.ch.play("lookaround", 3.5);
+    this.game.say(this.ch, pick(LINES.teacherDrop), 2.2);
+  }
+
   update(dt) {
     const ch = this.ch;
     const g = this.game;
@@ -357,7 +370,7 @@ export class TeacherBrain {
     }
 
     // Watching the player student
-    if (g.mode === "student" && p && !this.busy && g.playerFree()) {
+    if (g.mode === "student" && p && !this.busy && g.playerFree() && g.now > g.graceUntil) {
       const sees = this.canSee(p);
       const d = dist2d(ch.x, ch.z, p.x, p.z);
       let rate = 0;
@@ -461,6 +474,8 @@ export class TeacherBrain {
         break;
       }
       case "carry":
+        // A noisy class slows the teacher down
+        if (this.target === g.player) this.speed = 1.7 * (1 - 0.35 * g.escape);
         break;
       case "throwing":
         this.timer -= dt;
