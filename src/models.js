@@ -14,6 +14,19 @@ const SHADOW_PARTS = ["shadowBody", "shadowLegs", "shadowArms"];
 const kits = { s: null, t: null }; // { root, names, inverses, levels: [{ part: [{ geometry, material }] }] }
 const props = {}; // name -> [{ geometry, material }]
 
+// Anything people walk on is drawn fully matte, so the ceiling lights never leave white patches on it.
+const GROUND = new Set(["BrownFloor", "Concrete", "Clay", "Path", "Tarmac", "Grass", "Grass2", "Mat"]);
+const GROUND_PIECES = new Set(["cafeFloor", "detention", "sitMat", "ringPath", "pitch", "court", "parking", "assembly"]);
+const matteCopies = new Map();
+function matte(m) {
+  if (!matteCopies.has(m)) {
+    const flat = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: m.side, vertexColors: m.vertexColors, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity });
+    flat.name = m.name;
+    matteCopies.set(m, flat);
+  }
+  return matteCopies.get(m);
+}
+
 async function fetchBuffer(url, onBytes) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -73,7 +86,11 @@ export async function loadModels(onBytes = () => {}) {
 
   for (const node of school.scene.children) {
     const list = [];
-    node.traverse((o) => { if (o.isMesh) list.push({ geometry: o.geometry, material: o.material }); });
+    node.traverse((o) => {
+      if (!o.isMesh) return;
+      const ground = GROUND_PIECES.has(node.name) || GROUND.has(o.material.name);
+      list.push({ geometry: o.geometry, material: ground ? matte(o.material) : o.material });
+    });
     props[node.name] = list;
   }
 }

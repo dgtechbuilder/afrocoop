@@ -33,7 +33,7 @@ def mats():
         "leaf": M("Leaf", "#3f7d2c", 0.8), "leaf2": M("Leaf2", "#5a9a35", 0.8), "bark": M("Bark", "#6b4428", 0.9), "rust": M("Rust", "#8a4b2a", 0.6, 0.35),
         "step": M("Concrete", "#b9a88f", 0.92),
         "earth": M("Earth", image=tex("earth"), rough=0.95, scale=(0.5, 0.5)), "tile": M("Tile", image=tex("tile"), rough=0.75), "plank": M("Plank", image=tex("plank"), rough=0.7),
-        "stone": M("Stone", image=tex("stone"), rough=0.95), "imi": M("Imigongo", image=tex("imigongo"), rough=0.85), "brown": M("BrownFloor", image=tex("brownfloor"), rough=0.5),
+        "stone": M("Stone", image=tex("stone"), rough=0.95), "imi": M("Imigongo", image=tex("imigongo"), rough=0.85), "brown": M("BrownFloor", image=tex("brownfloor"), rough=1.0),
         "mat": M("Mat", image=tex("mat"), rough=0.95), "grass": M("Grass", "#6f9a3f", 0.95), "grass2": M("Grass2", "#7ba847", 0.95), "clay": M("Clay", "#b9683f", 0.95),
         "tarmac": M("Tarmac", "#5d5a58", 0.95), "path": M("Path", "#d9ae7c", 1.0), "carPaint": M("CarPaint", "#c0392b", 0.35), "tyre": M("Tyre", "#23211f", 0.9), "window": M("Window", "#2c3d4a", 0.2),
         "mango": M("Mango", "#f0a02c", 0.45), "paper": M("Paper", "#ffffff", 0.9), "chalk": M("Chalk", "#fffdf0", 1.0), "felt": M("Felt", "#39404a", 0.95),

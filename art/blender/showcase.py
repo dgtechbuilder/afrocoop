@@ -25,6 +25,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 lib = C.build_library()
 parts = S.build_school()
+for n in ("BrownFloor", "Concrete", "Clay", "Path", "Tarmac", "Grass", "Grass2", "Mat"):   # floors absorb light, as in the game
+    bpy.data.materials[n].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0
 S.show_vertex_ao(parts.values())
 C.hide_library(lib)
 for o in parts.values():
@@ -104,6 +106,8 @@ for i, q in enumerate(LAYOUT["pieces"]):
         o = put(q["name"], q["x"], q["y"], q["z"], q["yaw"], q["scale"], q.get("color"))
         if q.get("sz", q["scale"]) != q["scale"]:
             o.scale[1] = q["sz"]
+        if q.get("sy", q["scale"]) != q["scale"]:
+            o.scale[2] = q["sy"]
 plane("Yard", 200, 200, 0, 0, 0, 0, tex("dirt"), (24, 24), True)
 seats = LAYOUT["seats"]
 mats_ = LAYOUT["mats"]
@@ -208,7 +212,7 @@ cams = {
     "lineup": camera("Camera line-up", (LX, 1.35, 11.5), (LX, 0.8, 0), 39),
     "front": camera("Camera front", (3.5, 2.6, 45.5), (-0.6, 4.4, 12), 27),
     "air": camera("Camera from above", (30, 34, 66), (0, 0, 5), 32),
-    "cafeteria": camera("Camera cafeteria", (3.2, 5.6, 11.4), (-1.2, 2.3, -6), 20),
+    "cafeteria": camera("Camera cafeteria", (1.6, 6.2, 9.6), (-0.6, 2.2, -5), 18),
     "class": camera("Camera classroom", (-22.6, 5.7, 7.6), (-13.2, 4.7, 11.6), 20),
     "door": camera("Camera class door", (-3.2, 5.2, 10.9), (-8.4, 5.4, 11.7), 26),
 }
@@ -228,6 +232,7 @@ if "blend" in SHOTS or not sys.argv[2:]:
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "noise-makers.blend"), compress=True)
 for n in SHOTS:
+    sc.view_settings.exposure = {"cafeteria": 1.7, "door": 2.4}.get(n, 0.85)
     if n in cams:
         sc.camera = cams[n]
         sc.render.resolution_y = 620 if n == "lineup" else 900

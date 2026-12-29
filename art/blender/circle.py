@@ -14,7 +14,7 @@ from kit import *
 
 F = 3.6                 # first floor
 SLAB = 0.35
-R_VOID = 10.5           # open middle
+R_VOID = 8.6            # open middle
 R_IN = 14.0             # inner wall of the classes; the gallery is between R_VOID and R_IN
 R_OUT = 27.0            # outer wall
 CEIL = F + 4.48
@@ -22,6 +22,7 @@ R_WALL = 54.0           # compound wall
 RAMP = (-6.6, -2.2, 15.0, 33.0)    # x0, x1, z at the top, z at the foot
 STAIR = (2.2, 5.8, 15.0, 21.5)
 FRONT_Z = 15.0          # the gallery reaches this far over the entrance
+DOOR, DOOR_TOP = 1.05, 6.22   # half the width of a class doorway, and its top
 HALF = math.radians(5)
 hw = lambda z: z * math.tan(HALF)
 
@@ -111,25 +112,25 @@ def build(B, m, coll, keep, lathe):
         w0, w1 = hw(13.85) + 0.004, hw(14.15)
         for key, z0, z1, w in (("earth", 13.85, 14.0, w0), ("white", 14.0, 14.15, w1)):
             if door:
-                block(b, key, -w, -0.8, 3.6, 5.95, z0, z1)
-                block(b, key, 0.8, w, 3.6, 5.95, z0, z1)
-                block(b, key, -w, w, 5.95, 8.1, z0, z1)
+                block(b, key, -w, -DOOR, 3.6, DOOR_TOP, z0, z1)
+                block(b, key, DOOR, w, 3.6, DOOR_TOP, z0, z1)
+                block(b, key, -w, w, DOOR_TOP, 8.1, z0, z1)
             else:
                 block(b, key, -w, w, 3.6, 8.1, z0, z1)
         block(b, "imi", -w0, w0, 7.05, 7.67, 13.8, 13.85)
         for y in (7.02, 7.7):
             block(b, "woodDark", -w0, w0, y - 0.03, y + 0.03, 13.77, 13.85)
         for s in ((-1, 1) if door else (0,)):                            # skirting and brown panelling
-            x0, x1 = (-w0, w0) if not s else ((-w0, -0.88) if s < 0 else (0.88, w0))
+            x0, x1 = (-w0, w0) if not s else ((-w0, -DOOR - 0.08) if s < 0 else (DOOR + 0.08, w0))
             block(b, "woodDark", x0, x1, 3.6, 3.74, 13.82, 13.85)
-            x0, x1 = (-w1, w1) if not s else ((-w1, -0.88) if s < 0 else (0.88, w1))
+            x0, x1 = (-w1, w1) if not s else ((-w1, -DOOR - 0.08) if s < 0 else (DOOR + 0.08, w1))
             block(b, "plank", x0, x1, 3.6, 4.5, 14.15, 14.18)
             block(b, "woodDark", x0, x1, 4.5, 4.58, 14.15, 14.23)
         if door:
-            for x in (-0.84, 0.84):
-                b.box("wood", (0.12, 2.4, 0.42), (x, 4.8, 14.0), 0.02)
-            b.box("wood", (1.8, 0.12, 0.42), (0, 5.98, 14.0), 0.02)
-            block(b, "brown", -0.8, 0.8, 3.58, 3.605, 13.8, 14.2)
+            for x in (-DOOR - 0.04, DOOR + 0.04):
+                b.box("wood", (0.12, DOOR_TOP - F + 0.05, 0.42), (x, (F + DOOR_TOP + 0.05) / 2, 14.0), 0.02)
+            b.box("wood", (2 * DOOR + 0.2, 0.12, 0.42), (0, DOOR_TOP + 0.03, 14.0), 0.02)
+            block(b, "brown", -DOOR, DOOR, 3.58, 3.605, 13.8, 14.2)
         else:                                                              # a narrow slot of light
             b.box("woodDark", (0.62, 1.3, 0.06), (0, 5.6, 13.83), 0.015)
             poly(b, "glass", [(-0.22, 5.05, 13.79), (-0.22, 6.15, 13.79), (0.22, 6.15, 13.79), (0.22, 5.05, 13.79)])
@@ -151,11 +152,11 @@ def build(B, m, coll, keep, lathe):
     # ------------------------------------------------ gallery: floor, carved railing
     b = B("gallery")
     slab(b, R_VOID, R_IN + 0.12, F - SLAB, F, "brown", "wood", "plank")
-    w = hw(10.62)
-    block(b, "imi", -w, w, 3.72, 4.34, 10.52, 10.6)
-    b.box("wood", (2 * w + 0.02, 0.09, 0.2), (0, 4.55, 10.57), 0.02)
+    w = hw(R_VOID + 0.12)
+    block(b, "imi", -w, w, 3.72, 4.34, R_VOID + 0.02, R_VOID + 0.1)
+    b.box("wood", (2 * w + 0.02, 0.09, 0.2), (0, 4.55, R_VOID + 0.07), 0.02)
     for x in (-w, 0):
-        block(b, "woodDark", x - 0.04, x + 0.04, 3.6, 4.52, 10.53, 10.62)
+        block(b, "woodDark", x - 0.04, x + 0.04, 3.6, 4.52, R_VOID + 0.03, R_VOID + 0.12)
     imi_uv(keep(b), 3.72)
 
     b = B("frontSlab")   # the gallery reaches out over the entrance to meet the ramp and the stair
@@ -176,12 +177,12 @@ def build(B, m, coll, keep, lathe):
     imi_uv(keep(b), 3.72)
 
     b = B("pier")   # earth column below; timber post that branches up to the roof
-    b.box("stone", (0.86, 0.5, 0.86), (0, 0.25, 10.95), 0.05)
-    b.box("earth", (0.62, 2.76, 0.62), (0, 1.87, 10.95), 0.06)
+    b.box("stone", (0.86, 0.5, 0.86), (0, 0.25, R_VOID + 0.45), 0.05)
+    b.box("earth", (0.62, 2.76, 0.62), (0, 1.87, R_VOID + 0.45), 0.06)
     for x, y, r in ((0, 7.0, 0.1),):
-        b.rod("wood", (0, F, 10.75), (0, y, 10.75), r, 8)
+        b.rod("wood", (0, F, (R_VOID + 0.25)), (0, y, (R_VOID + 0.25)), r, 8)
         for dx, dz in ((-1.7, -0.9), (1.7, -0.9), (-1.0, 1.7), (1.0, 1.7)):
-            b.rod("wood", (0, y - 0.3, 10.75), (dx, 8.75, 10.75 + dz), 0.065, 6)
+            b.rod("wood", (0, y - 0.3, (R_VOID + 0.25)), (dx, 8.75, (R_VOID + 0.25) + dz), 0.065, 6)
     keep(b)
 
     # ------------------------------------------------ walls between classes
@@ -267,8 +268,8 @@ def build(B, m, coll, keep, lathe):
             for li in p.loop_indices:
                 c_ = o.data.vertices[o.data.loops[li].vertex_index].co
                 uv.data[li].uv = (-c_.y / 2, abs(c_.x) / 2)
-    fold("roofFold", 8.8, 29.6)
-    fold("roofFoldFront", 8.8, 20.2)
+    fold("roofFold", R_VOID - 1.7, 29.6)
+    fold("roofFoldFront", R_VOID - 1.7, 20.2)
     b = B("frontPost")
     b.box("stone", (0.95, 0.6, 0.95), (0, 0.3, 0), 0.05).box("earth", (0.66, 5.6, 0.66), (0, 3.3, 0), 0.07)
     for dx, dz in ((-1.3, -1.0), (1.3, -1.0), (-1.3, 1.2), (1.3, 1.2)):
@@ -328,7 +329,7 @@ def build(B, m, coll, keep, lathe):
         poly(b, key, [(math.sin(i / 40 * TAU) * r, y, math.cos(i / 40 * TAU) * r) for i in range(40)])
     for i in range(20):
         a0 = i / 20 * TAU
-        poly(b, "woodDark", [(math.sin(a0 + d) * r, 0.048, math.cos(a0 + d) * r) for d, r in ((-0.09, 2.15), (0, 2.8), (0.09, 2.15))][::-1])
+        poly(b, "woodDark", [(math.sin(a0 + d) * r, 0.048, math.cos(a0 + d) * r) for d, r in ((-0.09, 2.15), (0, 2.8), (0.09, 2.15))])
     keep(b)
     b = B("sitMat")   # each copy takes its own colour
     poly(b, "mat", [(-1.25, 0.034, -0.8), (-1.25, 0.034, 0.8), (1.25, 0.034, 0.8), (1.25, 0.034, -0.8)])

@@ -14,7 +14,9 @@ import * as TX from "./textures.js";
 export const FLOOR2 = 3.6; // height of the first floor
 export const CEIL2 = FLOOR2 + 4.48; // ceiling of the classes
 const SLAB = 0.35;
-const R_VOID = 10.5, R_IN = 14, R_OUT = 27, R_WALL = 54;
+const R_VOID = 8.6, R_IN = 14, R_OUT = 27, R_WALL = 54;
+const MID = 11.3; // middle of the gallery, clear of the wall and the railing
+const DOOR = 1.05, DOOR_H = 2.62; // half the width of a class doorway, and its height
 const FRONT_Z = 15; // how far the gallery reaches over the entrance
 const RAMP = { x0: -6.6, x1: -2.2, z0: 15, z1: 33 };
 const STAIR = { x0: 2.2, x1: 5.8, z0: 15, z1: 21.5 };
@@ -40,7 +42,7 @@ for (const c of CLASSES) {
   if (!c.room) continue;
   ROOMS[c.room] = {
     at: c.at, board: { ...loc(c.at, 0.9, 16), y: FLOOR2 }, boardYaw: c.at * D + Math.PI,
-    peek: { ...loc(c.at + c.door * 20, 0, 12.4), y: FLOOR2 }, peekYaw: (c.at + c.door * 20) * D,
+    peek: { ...loc(c.at + c.door * 20, 0, 12), y: FLOOR2 }, peekYaw: (c.at + c.door * 20) * D,
     stroll: [[-6.2, 18.6], [6.2, 18.6], [-6.6, 20], [6.6, 20], [-2.6, 20], [2.6, 20], [0, 22], [-6, 25.2], [6, 25.2], [0, 25.2]].map(([u, r]) => ({ ...loc(c.at, u, r), y: FLOOR2 })),
   };
 }
@@ -48,13 +50,13 @@ for (const c of CLASSES) {
 export const DETENTION = { x: 0, z: 0, r: 3.3, stand: { x: 0, z: 4.6 }, yaw: Math.PI };
 // The patrolling teacher's round: the gallery, down the stair, through the cafeteria and back up the ramp
 export const PATROL = [
-  { ...loc(0, 0, 13), y: FLOOR2 }, { ...ROOMS.B.peek, look: ROOMS.B.peekYaw }, { ...loc(105, 0, 12.3), y: FLOOR2 }, { ...loc(180, 0, 12.3), y: FLOOR2, look: 0 },
-  { ...loc(-105, 0, 12.3), y: FLOOR2 }, { ...ROOMS.A.peek, look: ROOMS.A.peekYaw }, { x: 4, z: 23, y: 0 }, { x: 0, z: 6.5, y: 0, look: Math.PI }, { x: -4.4, z: 34.5, y: 0 },
+  { ...loc(0, 0, 12.4), y: FLOOR2 }, { ...ROOMS.B.peek, look: ROOMS.B.peekYaw }, { ...loc(105, 0, MID), y: FLOOR2 }, { ...loc(180, 0, MID), y: FLOOR2, look: 0 },
+  { ...loc(-105, 0, MID), y: FLOOR2 }, { ...ROOMS.A.peek, look: ROOMS.A.peekYaw }, { x: 4, z: 23, y: 0 }, { x: 0, z: 6.5, y: 0, look: Math.PI }, { x: -4.4, z: 34.5, y: 0 },
 ];
 // Places the AI players wander to when there is nothing to do where they are
 export const WANDER = [
   { ...loc(-55, 0, 25), y: FLOOR2 }, { ...loc(55, 0, 25), y: FLOOR2 }, { ...loc(-55, 5.4, 19), y: FLOOR2 }, { ...loc(55, -5.4, 19), y: FLOOR2 },
-  { ...loc(0, 0, 12.6), y: FLOOR2 }, { x: 5, z: 6, y: 0 }, { x: -5, z: 6, y: 0 },
+  { ...loc(0, 0, MID), y: FLOOR2 }, { x: 5, z: 6, y: 0 }, { x: -5, z: 6, y: 0 },
 ];
 
 const angleAt = (x, z) => Math.abs(Math.atan2(x, z)) / D; // away from the front, 0..180
@@ -90,7 +92,7 @@ export function ceilingAt(x, z, y) {
   const slab = overSlab(x, z);
   if (y < FLOOR2 - SLAB) return slab ? FLOOR2 - SLAB : Infinity;
   const r = Math.hypot(x, z);
-  if (r < 8.8 || r > 29.6 || (angleAt(x, z) < 30 && r > 20.2)) return Infinity;
+  if (r < R_VOID - 1.7 || r > 29.6 || (angleAt(x, z) < 30 && r > 20.2)) return Infinity;
   return CEIL2;
 }
 
@@ -152,7 +154,7 @@ export function buildWorld(scene) {
     layout.push({ board: map.image, w, h, x, y, z, yaw });
     return m;
   };
-  const single = (name, o) => layout.push({ name, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y, sz: o.scale.z, scale: o.scale.x });
+  const single = (name, o) => layout.push({ name, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y, sy: o.scale.y, sz: o.scale.z, scale: o.scale.x });
 
   // Invisible stand-ins for the solid parts of the models. The camera checks these instead of the detailed
   // meshes, which keeps it fast and stops it catching on small details.
@@ -183,7 +185,7 @@ export function buildWorld(scene) {
   // ---------------------------------------------------------------- ground
   const dirt = TX.dirt();
   dirt.repeat.set(24, 24);
-  const yard = add(new THREE.CircleGeometry(100, 48), new THREE.MeshStandardMaterial({ map: dirt, roughness: 1 }), 0, 0, 0, { cast: false });
+  const yard = add(new THREE.CircleGeometry(100, 48), new THREE.MeshLambertMaterial({ map: dirt }), 0, 0, 0, { cast: false });
   yard.rotation.x = -Math.PI / 2;
   for (const n of ["cafeFloor", "ringPath", "detention"]) scene.add(propMesh(n, INDOORS));
 
@@ -199,9 +201,9 @@ export function buildWorld(scene) {
   for (let deg = 5; deg < 360; deg += 10) {
     const front = deg < 30 || deg > 330;
     bay("gallery", deg);
-    low(deg, 0, 10.57, hw(10.62), 0.08, FLOOR2, 1);
-    const g = loc(deg, 0, 12.25);
-    solid(g.x, g.z, hw(14.1), 1.8, deg * D, FLOOR2 - SLAB, FLOOR2, { shadow: true });
+    low(deg, 0, R_VOID + 0.07, hw(R_VOID + 0.12), 0.08, FLOOR2, 1);
+    const g = loc(deg, 0, (R_VOID + 14) / 2);
+    solid(g.x, g.z, hw(14.1), (14.1 - R_VOID) / 2, deg * D, FLOOR2 - SLAB, FLOOR2, { shadow: true });
     bay(front ? "roofFoldFront" : "roofFold", deg, { cast: true });
     if (front) continue;
     const door = doorBays.get(deg), extra = EXTRA.get(deg);
@@ -213,9 +215,9 @@ export function buildWorld(scene) {
     const f = loc(deg, 0, 20.5);
     solid(f.x, f.z, hw(27), 6.6, deg * D, FLOOR2 - SLAB, FLOOR2);
     if (door && door.room) {
-      for (const s of [-1, 1]) wall(deg, s * (0.8 + hw(14.1)) / 2, 14, (hw(14.1) - 0.8) / 2, 0.16, FLOOR2, CEIL2);
+      for (const s of [-1, 1]) wall(deg, s * (DOOR + hw(14.1)) / 2, 14, (hw(14.1) - DOOR) / 2, 0.16, FLOOR2, CEIL2);
       const p = loc(deg, 0, 14);
-      solid(p.x, p.z, 0.8, 0.16, deg * D, FLOOR2 + 2.35, CEIL2);
+      solid(p.x, p.z, DOOR, 0.16, deg * D, FLOOR2 + DOOR_H, CEIL2);
     } else wall(deg, 0, 14, hw(14.1), 0.16, FLOOR2, CEIL2);
     if (openBays.has(deg)) {
       bay("classFloor", deg);
@@ -226,22 +228,23 @@ export function buildWorld(scene) {
     const label = door || (extra && { name: extra });
     if (label) {
       const p = loc(deg, 0, 13.62);
-      place("nameBoard", p.x, 6.52, p.z, { yaw: deg * D, opts: INDOORS });
+      place("nameBoard", p.x, 6.68, p.z, { yaw: deg * D, opts: INDOORS });
       const q = loc(deg, 0, 13.57);
-      board(2, 0.6, door ? classSign(door) : TX.label([extra], { h: 154, size: 64 }), q.x, 6.52, q.z, deg * D + Math.PI);
+      board(2, 0.6, door ? classSign(door) : TX.label([extra], { h: 154, size: 64 }), q.x, 6.68, q.z, deg * D + Math.PI);
       // The leaf is hinged on the jamb at u = +0.8 or -0.8; open ones lie back flat against the gallery wall
       const side = door ? -door.door : 1;
       const open = door && door.room;
-      const h = loc(deg, side * (open ? 0.98 : 0.86), open ? 13.72 : 13.9);
+      const on = open ? deg + side * 10 : deg; // an open leaf rests on the next bay of the wall
+      const h = open ? loc(on, -side * 1.1, 13.72) : loc(deg, side * (DOOR + 0.04), 13.9);
       const leaf = propMesh("door", INDOORS);
       leaf.position.set(h.x, FLOOR2, h.z);
-      leaf.scale.z = open ? 1 : 1.95; // a locked door is a double leaf across the whole opening
-      leaf.rotation.y = deg * D + (open ? side : -side) * Math.PI / 2;
+      leaf.scale.set(1, 1.2, open ? 1 : 2.42); // a locked door is a double leaf across the whole opening
+      leaf.rotation.y = on * D + (open ? side : -side) * Math.PI / 2;
       scene.add(leaf);
       single("door", leaf);
       if (door) {
-        const t = loc(deg, open ? side * 1.44 : 0, open ? 13.655 : 13.84);
-        board(open ? 0.72 : 1.0, open ? 0.2 : 0.25, teacherPlate(door), t.x, FLOOR2 + 1.62, t.z, deg * D + Math.PI);
+        const t = loc(on, open ? -side * 0.64 : 0, open ? 13.655 : 13.84);
+        board(open ? 0.72 : 1.0, open ? 0.2 : 0.25, teacherPlate(door), t.x, FLOOR2 + 1.94, t.z, on * D + Math.PI);
       }
     }
   }
@@ -252,7 +255,7 @@ export function buildWorld(scene) {
   // Columns of the arcade, with their timber posts upstairs
   for (let deg = 20; deg <= 340; deg += 20) {
     bay("pier", deg);
-    wall(deg, 0, 10.95, 0.32, 0.32, 0, FLOOR2 - SLAB, { tall: false });
+    wall(deg, 0, R_VOID + 0.45, 0.32, 0.32, 0, FLOOR2 - SLAB, { tall: false });
   }
   // Walls between the classes
   for (const deg of [80, 130, 150, 200, 230, 280]) {
@@ -381,14 +384,14 @@ export function buildWorld(scene) {
   const mats = [];
   for (let i = 0; i < 8; i++) {
     const deg = 22.5 + i * 45;
-    const m = loc(deg, 0, 7.6);
+    const m = loc(deg, 0, 6.4);
     place("lowTable", m.x, 0, m.z, { yaw: deg * D });
-    low(deg, 0, 7.6, 0.85, 0.32, 0, 0.42);
+    low(deg, 0, 6.4, 0.85, 0.32, 0, 0.42);
     itemSpots.push({ x: m.x, y: 0.46, z: m.z, fy: 0, kind: "paper" });
     for (const s of [-1, 1]) {
-      const p = loc(deg, 0, 7.6 + s * 1.2);
+      const p = loc(deg, 0, 6.4 + s * 1.2);
       place("sitMat", p.x, 0, p.z, { yaw: deg * D, color: matColors[(i * 2 + (s > 0 ? 1 : 0)) % 6] });
-      for (const u of [-0.55, 0.55]) mats.push({ ...loc(deg, u, 7.6 + s * 1.15), y: 0, yaw: deg * D + (s > 0 ? Math.PI : 0), mat: true });
+      for (const u of [-0.55, 0.55]) mats.push({ ...loc(deg, u, 6.4 + s * 1.15), y: 0, yaw: deg * D + (s > 0 ? Math.PI : 0), mat: true });
     }
   }
   bay("kitchen", 175);
@@ -496,9 +499,9 @@ export function buildWorld(scene) {
     if (!c.room) continue;
     for (const r of [16.6, 19.75, 21.95, 24.75]) for (const u of [-6.6, -5.4, -2.6, 0, 2.6, 5.4, 6.6]) if (Math.abs(u) < r * Math.tan(25 * D) - 0.7) node(loc(c.at, u, r), up);
     node(loc(c.at + c.door * 20, 0, 15.3), up);
-    node(loc(c.at + c.door * 20, 0, 13), up);
+    node(loc(c.at + c.door * 20, 0, 12.7), up);
   }
-  for (let deg = 0; deg < 360; deg += 10) node(loc(deg, 0, 12.2), up);
+  for (let deg = 0; deg < 360; deg += 10) node(loc(deg, 0, MID), up);
   for (const R of [RAMP, STAIR]) {
     const x = (R.x0 + R.x1) / 2;
     w2.addNode(x, R.z0 - 0.7, up);
@@ -508,15 +511,15 @@ export function buildWorld(scene) {
   w2.addNode(4, 27);
   w2.addNode(8.5, 27);
   w2.addNode(-8.5, 35);
-  for (let deg = 0; deg < 360; deg += 45) { node(loc(deg, 0, 9.4)); node(loc(deg, 0, 5)); }
-  for (let deg = 10; deg < 360; deg += 20) node(loc(deg, 0, 12.2));
+  for (let deg = 0; deg < 360; deg += 45) { node(loc(deg, 0, 10.4)); node(loc(deg, 0, 5)); }
+  for (let deg = 10; deg < 360; deg += 20) node(loc(deg, 0, 11.4));
   for (let deg = 30; deg <= 330; deg += 15) node(loc(deg, 0, 30.6));
   for (let deg = 15; deg <= 345; deg += 15) { node(loc(deg, 0, 35)); node(loc(deg, 0, 51.4)); }
   w2.buildGraph(0.3);
 
   // Spots where students hang out when they leave their desks
   const hangouts = [
-    ...[[-85, 12.2], [-10, 12.6], [15, 12.4], [80, 12], [140, 12.2], [-140, 12.2]].map(([d, r]) => ({ ...loc(d, 0, r), y: up, zone: "hall" })),
+    ...[[-85, 9.9], [-10, 9.9], [15, 9.9], [80, 9.9], [140, 9.9], [-140, 9.9]].map(([d, r]) => ({ ...loc(d, 0, r), y: up, zone: "hall" })),
     { ...loc(-55, 5.8, 24.8), y: up, zone: "A" }, { ...loc(-55, -5.4, 20), y: up, zone: "A" }, { ...loc(55, 5.4, 20), y: up, zone: "B" }, { ...loc(55, -5.8, 24.8), y: up, zone: "B" },
     ...mats.filter((_, i) => i % 2 === 0).map((m) => ({ ...m, zone: "cafeteria" })),
     { ...loc(-40, 0, 38), y: 0, zone: "yard" }, { ...loc(45, 0, 33), y: 0, zone: "yard" }, { ...loc(92, 0, 40), y: 0, zone: "yard" }, { ...loc(-88, 0, 41), y: 0, zone: "yard" },
