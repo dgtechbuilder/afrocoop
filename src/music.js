@@ -238,9 +238,9 @@ const LAYERS = {
       const [r, third, fifth] = CHORDS[name];
       const up = r > 54 ? 12 : 24;
       const roll = bar % 2 ? [fifth, r + 12, third + 12, r + 12] : [third + 12, r + 12, fifth, r + 12];
-      for (let s = 0; s < 16; s++) if (s % 8 !== 7) b.guitar(at + s, roll[(s + (s > 7 ? 1 : 0)) % 4] + up, s % 4 === 0 ? 0.24 : 0.16, { send: 0.2 });
-      for (const s of [4, 12]) b.clap(at + s, 0.5);
-      for (const [s, p] of [[0, 1], [3, 1], [6, 1], [10, 1.33], [12, 1]]) b.bell(at + s, 0.13, p);
+      for (let s = 0; s < 16; s++) if (s % 8 !== 7) b.guitar(at + s, roll[(s + (s > 7 ? 1 : 0)) % 4] + up, s % 4 === 0 ? 0.6 : 0.42, { send: 0.2 });
+      for (const s of [4, 12]) b.clap(at + s, 0.75);
+      for (const [s, p] of [[0, 1], [3, 1], [6, 1], [10, 1.33], [12, 1]]) b.bell(at + s, 0.2, p);
     });
   } },
 };
