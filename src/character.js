@@ -42,13 +42,18 @@ const TEACHER_OUTFITS = {
 const HIP_Y = 0.36; // rest height of the body bone
 const LEG_Y = 0.37; // rest height of the leg bones
 
-export function randomStudentLook() {
+// How big the students of each class are. Class 9 is the tallest, 7 and 8 match, 6 is the shortest. Teachers are 1.22.
+export const CLASS_SIZE = { 6: 0.8, 7: 0.95, 8: 0.95, 9: 1.11 };
+const SEAT_H = HIP_Y + 0.12; // how high a size 1 student's hips are when sitting at a desk
+
+export function randomStudentLook(classNo = pick([6, 7, 8, 9])) {
   const outfit = pick(["shorts", "shorts", "trousers", "trousers", "skirt", "dress", "dress", "pinafore"]);
   const hair = outfit === "skirt" || outfit === "dress" || outfit === "pinafore"
     ? pick(["puffs", "puffs", "braids", "braids", "crop", "afro", "bun", "bantu"])
     : pick(["crop", "crop", "short", "short", "afro", "flattop"]);
   return {
     kind: "student",
+    classNo,
     skin: pick(SKINS),
     hairColor: pick(HAIR),
     iris: pick(IRIS),
@@ -58,15 +63,15 @@ export function randomStudentLook() {
     bag: Math.random() < 0.15,
     accent: pick(ACCENTS),
     tie: outfit !== "dress" && Math.random() < 0.35,
-    scale: 0.92 + Math.random() * 0.14,
+    scale: CLASS_SIZE[classNo] * (0.985 + Math.random() * 0.03), // never enough to blur two classes
   };
 }
 
 // Prefects are the only students in a blazer. It is the blue of the uniform, and so is whatever they wear below it.
-export function prefectLook() {
+export function prefectLook(classNo) {
   const outfit = pick(["shorts", "trousers", "skirt"]);
   return {
-    ...randomStudentLook(),
+    ...randomStudentLook(classNo), // as tall as the rest of their class
     outfit,
     hair: outfit === "skirt" ? pick(["bun", "braids", "crop"]) : pick(["crop", "short", "flattop"]),
     lower: "#2e5fa8",
@@ -74,7 +79,6 @@ export function prefectLook() {
     tie: true,
     sweater: false,
     bag: false,
-    scale: 1.08,
   };
 }
 
@@ -408,7 +412,9 @@ export class Character {
     this.brows.position.y = this.browY + browUp;
 
     if (this.pose !== "carried" && this.pose !== "flying") {
-      this.root.position.set(this.x, this.y, this.z);
+      // The benches are one height, so small students are lifted onto them and tall ones sit lower
+      const lift = this.pose === "sit" ? SEAT_H * (1 - this.root.scale.y) : 0;
+      this.root.position.set(this.x, this.y + lift, this.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
     // The roof keeps the sun off the first floor, so nobody up there needs a shadow

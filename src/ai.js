@@ -90,7 +90,7 @@ export class StudentBrain {
   chooseNext() {
     const g = this.game;
     if (Math.random() < 0.62) {
-      const free = g.seats.filter((s) => !s.occupant && !s.reserved);
+      const free = g.freeSeats(this.ch);
       if (free.length) {
         const s = pick(free);
         s.reserved = this.ch;

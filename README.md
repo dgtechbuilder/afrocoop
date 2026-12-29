@@ -66,7 +66,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/boot.js`: loads the 3D models with a progress bar, then starts the game
 - `src/models.js`: reads the Blender models, batches the furniture and assembles rigged characters
 - `src/world.js`: lays out the school (four classes in a ring, cafeteria, ramp, stair, compound), with floor heights, collision, signs and lighting. Class and teacher names are in `CLASSES`
-- `src/character.js`: picks each character's uniform, hair and colours, and animates the rig
+- `src/character.js`: picks each character's uniform, hair and colours, sizes students by class (`CLASS_SIZE`), and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
 - `src/prefect.js`: the prefect in each class: watching, telling the teacher, and being annoyed
 - `src/nav.js`: collision, line of sight and the waypoint graph, on two floors joined by a ramp and a stair
