@@ -1,4 +1,6 @@
 // All sound is synthesised with WebAudio, so there are no audio files to load.
+import * as Music from "./music.js";
+
 let ac = null;
 let master = null;
 let noiseBuf = null;
@@ -7,7 +9,7 @@ let muted = false;
 
 export function unlock() {
   if (ac) {
-    if (ac.state === "suspended") ac.resume();
+    if (ac.state !== "running" && !document.hidden) ac.resume();
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -24,11 +26,21 @@ export function unlock() {
     last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04;
     d[i] = last * 3.5;
   }
+  Music.attach(ac, master);
 }
+
+// The score plays from the first tap, click or key press (browsers don't allow sound before that), menus included.
+for (const ev of ["pointerdown", "pointerup", "click", "touchend", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
+// Nothing should keep playing from a tab or app you've left.
+document.addEventListener("visibilitychange", () => {
+  if (ac) document.hidden ? ac.suspend() : ac.resume();
+});
+export const score = Music.follow;
 
 export function toggleMute() {
   muted = !muted;
-  if (master) master.gain.value = muted ? 0 : 0.6;
+  if (master) master.gain.setTargetAtTime(muted ? 0 : 0.6, ac.currentTime, 0.03);
+  for (const b of document.querySelectorAll(".sound-btn")) b.textContent = muted ? "Sound: off" : "Sound: on";
   return muted;
 }
 export const isMuted = () => muted;

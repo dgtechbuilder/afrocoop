@@ -615,6 +615,7 @@ $("play-teacher").addEventListener("click", () => startGame("teacher"));
 $("again").addEventListener("click", () => startGame(game.mode));
 $("to-menu").addEventListener("click", toMenu);
 $("quit").addEventListener("click", toMenu);
+for (const b of document.querySelectorAll(".sound-btn")) b.addEventListener("click", (e) => { e.stopPropagation(); Sound.toggleMute(); });
 function toMenu() {
   game.running = false;
   game.over = true;
@@ -1173,7 +1174,6 @@ function update(dt) {
       else endGame("Bell! Lesson over", `You threw out ${game.caughtCount} of ${TROUBLEMAKERS} troublemakers.`);
     }
   }
-  if (pressed.has("KeyM")) Sound.toggleMute();
   if (pressed.has("Escape")) pause();
 }
 
@@ -1194,6 +1194,8 @@ function frame(now) {
     updateDetail(menuChars, camera.position);
     for (const f of W.fans) f.rotation.y += dt * 9;
   }
+  if (pressed.has("KeyM")) Sound.toggleMute();
+  Sound.score(game, PERIOD);
   pressed.clear();
   mouseDown = false;
   renderer.render(scene, camera);

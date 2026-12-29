@@ -50,7 +50,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 | Click or F | Throw what you're holding |
 | Q | Shove a classmate |
 | Hold R | Drum on the desk (student) / shout "Silence!" (teacher) |
-| M | Mute |
+| M | Sound on or off (also a button on the menu and pause screens) |
 | Esc | Pause |
 
 ## Code layout
@@ -65,6 +65,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
 - `src/nav.js`: collision, line of sight and the waypoint graph used for walking around
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
+- `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises
 - `src/audio.js`: synthesised sound (the wheel-rim school bell, whistle, crowd reactions)
 - `vendor/three/`: a copy of Three.js r187 (MIT licence), so the game runs without a CDN
 
