@@ -151,9 +151,7 @@ const game = {
     actor.play("shove", 0.4);
     Sound.play("shove");
     const a = Math.atan2(victim.x - actor.x, victim.z - actor.z);
-    victim.x += Math.sin(a) * 0.7;
-    victim.z += Math.cos(a) * 0.7;
-    world.resolve(victim, victim.radius);
+    world.slide(victim, Math.sin(a) * 0.7, Math.cos(a) * 0.7, victim.radius);
     if (victim.brain && victim.brain.onHit) victim.brain.onHit("shove");
     if (victim.brain && victim.brain.rival) victim.brain.wronged(actor);
     if (victim === game.player && !victim.seat) victim.play("stumble", 0.4);
@@ -1209,6 +1207,14 @@ function separate() {
         a.z -= (dz / d) * push * ax;
         b.x += (dx / d) * push * bx;
         b.z += (dz / d) * push * bx;
+        // Two people walking into each other both step to the same hand, so they pass instead of blocking the way
+        if (a.path || b.path) {
+          const side = Math.min(0.02, push);
+          a.x += (dz / d) * side * ax;
+          a.z -= (dx / d) * side * ax;
+          b.x -= (dz / d) * side * bx;
+          b.z += (dx / d) * side * bx;
+        }
       }
     }
   }
