@@ -260,6 +260,12 @@ export class Character {
       bodyY = legsDrop = 0.12;
       armLx = armRx = -0.55;
       elbow = -0.45;
+    } else if (this.pose === "mat") {
+      legL = legR = -1.45;
+      kneeL = kneeR = 0.35;
+      bodyY = legsDrop = -0.24;
+      armLx = armRx = -0.5;
+      elbow = -0.6;
     } else if (this.pose === "dazed") {
       legL = legR = -1.45;
       bodyY = legsDrop = -0.24;
@@ -385,8 +391,8 @@ export class Character {
       this.root.position.set(this.x, this.y, this.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
-    // The roof keeps the sun out of the classrooms, so nobody in there needs a shadow
-    this.rig.shadow.visible = this.root.position.z > -0.6;
+    // The roof keeps the sun off the first floor, so nobody up there needs a shadow
+    this.rig.shadow.visible = this.root.position.y < 2.5;
     this.speedNow *= 0.5;
   }
 

@@ -1,7 +1,8 @@
 """Dress a classroom and a line-up, save a .blend with every part, and render previews.
 
-    python art/blender/showcase.py OUT_DIR [lineup|class|yard ...]
+    python art/blender/showcase.py OUT_DIR [front|air|cafeteria|class|door|lineup ...]
 """
+import json
 import math
 import os
 import random
@@ -15,7 +16,7 @@ import school as S
 from kit import *
 
 OUT = sys.argv[1]
-SHOTS = sys.argv[2:] or ["lineup", "class", "yard"]
+SHOTS = sys.argv[2:] or ["front", "air", "cafeteria", "class", "door", "lineup"]
 SKINS = ["#4a2a14", "#5a3418", "#6b3f22", "#7a4a2a", "#8d5a35", "#a0683f"]
 tex = lambda n: os.path.join(S.TEX, n + ".png")
 rnd = random.Random(12)
@@ -36,6 +37,27 @@ for c in (school, people, lineup):
     sc.collection.children.link(c)
 
 
+def recolour(src, color):
+    """A copy of a material in another colour, keeping its baked shadows and picture."""
+    name = src.name + " " + color
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = src.copy()
+    m.name = name
+    nt = m.node_tree
+    mix = next(n for n in nt.nodes if n.type == "MIX")
+    if mix.inputs[6].is_linked:
+        t = nt.nodes.new("ShaderNodeMix")
+        t.data_type, t.blend_type = "RGBA", "MULTIPLY"
+        t.inputs[0].default_value = 1
+        nt.links.new(mix.inputs[6].links[0].from_socket, t.inputs[6])
+        t.inputs[7].default_value = srgb(color)
+        nt.links.new(t.outputs[2], mix.inputs[6])
+    else:
+        mix.inputs[6].default_value = srgb(color)
+    return m
+
+
 def put(name, x, y, z, yaw=0.0, scale=1.0, color=None):
     o = parts[name].copy()   # shares its mesh with the part, so editing the part updates the scene
     school.objects.link(o)
@@ -44,16 +66,16 @@ def put(name, x, y, z, yaw=0.0, scale=1.0, color=None):
     o.rotation_euler = (0, 0, yaw)
     o.scale = (scale,) * 3
     if color:
-        slot = o.material_slots["BookCover"]
+        slot = next(t for t in o.material_slots if t.material.name in ("BookCover", "CarPaint", "Mat"))
         src = slot.material
         slot.link = "OBJECT"
-        slot.material = C.tint(src, color, color=color) if not src.node_tree.nodes["Principled BSDF"].inputs[0].is_linked else src
+        slot.material = recolour(src, color)
     return o
 
 
 def plane(name, w, h, x, y, z, yaw, image, tile=None, flat=False):
     bm = bmesh_quad(w, h, tile)
-    m = material(name, image=tex(image), rough=0.45 if image == "floor" else 0.9, double=True)
+    m = material(name, image=image, rough=0.9, double=flat)
     o = obj_from_bm(name, bm, m, False, school)
     o.location = P(x, y, z)
     o.rotation_euler = (0 if flat else math.pi / 2, 0, yaw)
@@ -71,61 +93,20 @@ def bmesh_quad(w, h, tile):
     return bm
 
 
-# ---------------------------------------------------------------- the school, laid out as in src/world.js
-for n in ("shell", "roof", "yardWall"):
-    put(n, 0, 0, 0)
-plane("Red floor", 28.6, 15.4, 0, 0.01, -3.5, 0, "floor", (8, 8), True)
-plane("Yard", 80, 60, 0, 0, 10, 0, "dirt", (10, 10), True)
-ceiling = obj_from_bm("Ceiling", bmesh_quad(28.3, 15.6, None), S.mats()["ceiling"], False, school)
-ceiling.location = P(0, 3.19, -3.3)
-ceiling.rotation_euler = (math.pi, 0, 0)
-for x in S.WINDOWS_BACK:
-    put("windowWide", x, 1.75, -10.85)
-for x in S.WINDOWS_FRONT:
-    put("windowNarrow", x, 1.75, 0.15)
-    put("windowNarrow", x, 1.75, -0.15, math.pi)
-for d in (-3, 3):
-    put("door", d + 0.85, 0, 0.12)
-seats = []
-books = ["#2e86de", "#e84118", "#44bd32", "#fbc531", "#8c7ae6"]
-for s in (1, -1):
-    for rx in (-9.3, -7.1, -4.9, -2.7):
-        for cz in (-9.2, -6.6, -4.0):
-            put("desk", rx * s, 0, cz, 0 if s > 0 else math.pi)
-            for dz in (-0.34, 0.34):
-                seats.append((rx * s + 0.62 * s, cz + dz, s))
-                if rnd.random() < 0.75:
-                    put("book", rx * s + 0.02, 0.772, cz + dz, rnd.uniform(-0.2, 0.2) + (math.pi if s > 0 else 0), color=rnd.choice(books))
-            if rnd.random() < 0.4:
-                put(rnd.choice(["itemPaper", "itemEraser"]), rx * s + 0.12, 0.83, cz)
-    put("boardFrame", -13.85 * s, 1.75, -5.5, s * math.pi / 2)
-    plane("Chalkboard " + ("A" if s > 0 else "B"), 6, 2.3, -13.81 * s, 1.75, -5.5, s * math.pi / 2, "boardA" if s > 0 else "boardB")
-    put("teacherDesk", -11.6 * s, 0, -8.6, 0 if s > 0 else math.pi)
-    put("cupboard", -13.5 * s, 0, -9.9, math.pi if s > 0 else 0)
-    for z in (-8, -3.5):
-        put("fanRod", 7 * s, 3.0, z)
-        put("fanBlades", 7 * s, 2.8, z, rnd.random())
-    for z in (-9, -5.5, -2):
-        for x in (4, 10):
-            put("tubeLight", s * x, 3.14, z)
-for i, (x, z, r) in enumerate([(-9.4, -10.83, 0), (-5.5, -10.83, 0), (-0.17, -8.5, -math.pi / 2), (-0.17, -3.5, -math.pi / 2), (-9.2, 0.17, 0), (-5, 0.17, 0), (0, 0.17, 0), (5, 0.17, 0)]):
-    plane(f"Poster {i % 4 + 1}", 0.75, 1.0, x, 1.95, z, r, f"poster{i % 4}")
-    put("posterFrame", x, 1.95, z, r)
-for x in (-11, 0, 11):
-    put("bench", x, 0, 0.55)
-put("bench", 9, 0, 15)
-put("bell", 12.4, 2.3, 4.0, math.pi / 2)
-put("gate", 0, 0, 21.15)
-put("flagpole", -5, 0, 12)
-plane("Flag", 1.2, 0.75, -4.4, 5.5, 12, 0, "flag")
-for i in range(14):
-    a = i / 14 * TAU
-    put("stone", -5 + math.cos(a) * 1.2, 0, 12 + math.sin(a) * 1.2, a * 5)
-for x, z, k in ((9, 13, 1.1), (-15, 17, 0.9)):
-    put("treeTrunk", x, 0, z, x, k)
-    put("treeCanopy", x, S.CANOPY_Y * k, z, x, k)
-put("signPosts", 0, 0, 19.66)
-plane("School sign", 6.4, 1.6, 0, 2.4, 19.6, math.pi, "sign")
+# ---------------------------------------------------------------- the school, laid out by src/world.js
+# export_layout.cjs writes layout.json and the pictures of the signs, so the preview always matches the game.
+with open(os.path.join(S.HERE, "layout.json")) as f:
+    LAYOUT = json.load(f)
+for i, q in enumerate(LAYOUT["pieces"]):
+    if "board" in q:
+        plane("Sign %d" % i, q["w"], q["h"], q["x"], q["y"], q["z"], q["yaw"], os.path.join(S.TEX, "signs", q["board"]))
+    else:
+        o = put(q["name"], q["x"], q["y"], q["z"], q["yaw"], q["scale"], q.get("color"))
+        if q.get("sz", q["scale"]) != q["scale"]:
+            o.scale[1] = q["sz"]
+plane("Yard", 200, 200, 0, 0, 0, 0, tex("dirt"), (24, 24), True)
+seats = LAYOUT["seats"]
+mats_ = LAYOUT["mats"]
 
 # ---------------------------------------------------------------- people
 HAIR = {"shorts": ["crop", "short", "flattop", "afro"], "trousers": ["crop", "short", "flattop"], "skirt": ["bun", "puffs", "braids"],
@@ -151,24 +132,33 @@ CHEER = {"armL": (0, 0, -2.6), "armR": (0, 0, 2.6), "smile": 1.2}
 WALK = {"legL": (0.5, 0, 0), "legR": (-0.5, 0, 0), "shinL": (0.5, 0, 0), "armL": (-0.45, 0, -0.3), "armR": (0.45, 0, 0.3)}
 
 
-def person(look, x, z, yaw, coll, pose=None):
-    return C.dress(lib, look, (x, 0, z), yaw, coll, pose, 1.22 if look.get("kind") == "t" else 1.0)
+MAT = {"legL": (-1.45, 0, 0), "legR": (-1.45, 0, 0), "shinL": (0.35, 0, 0), "shinR": (0.35, 0, 0), "armL": (-0.5, 0, -0.3), "armR": (-0.5, 0, 0.3), "lift": -0.24}
 
 
-for i, (x, z, s) in enumerate(seats):
-    if s > 0 and rnd.random() < 0.72 and not (x > -4.5 and z > -4.6):
-        pose = dict(SIT, head=(0, rnd.uniform(-0.5, 0.5), 0), smile=rnd.uniform(0.35, 0.9))
-        person(student(), x, z, -math.pi / 2, people, pose)
-person(student("shorts", "flattop", ["tie"], "#6b3f22"), -8.2, -5.25, -0.6, people, THROW)
-person(student("dress", "puffs", [], "#7a4a2a"), -9.9, -8.0, -0.9, people, CHEER)
-ball = put("itemPaper", -8.9, 1.75, -4.6, 0.4, 1.3)
-person(MENSAH, -12.4, -5.0, -math.pi / 2 - 0.5, people, {"armR": (-2.1, 0, 0.3), "head": (0, 0.6, 0)})
-person(WANJIRU, -1.2, 6.2, 0.5, people, {"armR": (-1.55, 0, 0.1), "smile": 1})
-person(student("skirt", "bun", ["tie", "backpack"], "#8d5a35"), 1.6, 8.0, 0.2, people, dict(WALK, smile=1.1))
-person(student("pinafore", "braids", [], "#5a3418"), 3.0, 7.0, -0.3, people, WALK)
-person(student("shorts", "crop", ["vest", "tie"], "#4a2a14"), 4.6, 9.0, -0.5, people, CHEER)
-person(student("trousers", "short", ["backpack"], "#6b3f22"), -4.2, 7.4, 0.6, people, WALK)
-person(BANDA, 0.3, 2.6, 0.1, people)
+def person(look, x, z, yaw, coll, pose=None, y=0.0):
+    return C.dress(lib, look, (x, y, z), yaw, coll, pose, 1.22 if look.get("kind") == "t" else 1.0)
+
+
+F = S.circle.F
+for q in seats:
+    if q["room"] == "A" and rnd.random() < 0.75:
+        person(student(), q["x"], q["z"], q["yaw"], people, dict(SIT, head=(0, rnd.uniform(-0.5, 0.5), 0), smile=rnd.uniform(0.35, 0.9)), F)
+for q in mats_:
+    if rnd.random() < 0.5:
+        person(student(), q["x"], q["z"], q["yaw"], people, dict(MAT, head=(0, rnd.uniform(-0.4, 0.4), 0), smile=rnd.uniform(0.4, 1)))
+person(student("shorts", "flattop", [], "#6b3f22"), 0.4, -0.6, 0.2, people, dict(MAT, smile=0.3))
+t = LAYOUT["boards"]["A"]
+person(MENSAH, t["x"], t["z"], t["yaw"] + 0.4, people, {"armR": (-2.1, 0, 0.3), "head": (0, 0.6, 0)}, F)
+person(BANDA, 0.2, 5.4, math.pi, people, {"armR": (-1.55, 0, 0.05)})
+person(WANJIRU, 2.4, 36.5, 0.5, people, {"armR": (-1.55, 0, 0.1), "smile": 1})
+for look, x, z, yaw, pose in ((student("skirt", "bun", ["tie", "backpack"], "#8d5a35"), -1.2, 38, math.pi, dict(WALK, smile=1.1)), (student("pinafore", "braids", [], "#5a3418"), 0.6, 39.4, math.pi - 0.2, WALK),
+                              (student("shorts", "crop", ["vest", "tie"], "#4a2a14"), 4.6, 38.2, -2.6, CHEER), (student("trousers", "short", ["backpack"], "#6b3f22"), 0, 27, 0.1, WALK)):
+    person(look, x, z, yaw, people, pose)
+for x, z, y in ((-4.0, 23.0, F * (33 - 23.0) / 18), (-5.2, 27.0, F * 6 / 18)):
+    person(student(), x, z, math.pi, people, WALK, y)
+for deg in (60, 95, 150, 215, 260, 310):
+    a = math.radians(deg)
+    person(student(), math.sin(a) * 11.4, math.cos(a) * 11.4, a + math.pi, people, {}, F)
 
 cast = [
     (student("shorts", "crop", ["tie"], "#5a3418"), {}), (student("dress", "puffs", [], "#7a4a2a"), {"armR": (0, 0, 2.5), "smile": 1.1}),
@@ -177,7 +167,7 @@ cast = [
     (student("skirt", "bun", ["tie", "backpack"], "#6b3f22"), {"smile": 1.0}), (student("shorts", "afro", [], "#a0683f"), THROW),
     (student("dress", "bantu", [], "#4a2a14"), CHEER),
 ]
-LX = 60   # the line-up stands off to the side of the school
+LX = 200   # the line-up stands off to the side of the school
 for i, (look, pose) in enumerate(cast):
     person(look, LX + (i - 4.5) * 0.98, 0, (4.5 - i) * 0.035, lineup, pose)
 import bmesh
@@ -194,14 +184,14 @@ sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
 sun.data.energy = 3.4
 sun.data.angle = 0.05
 sun.data.color = (1, 0.94, 0.84)
-sun.rotation_euler = P(-10, 22, 18).to_track_quat("Z", "Y").to_euler()
+sun.rotation_euler = P(-14, 34, 22).to_track_quat("Z", "Y").to_euler()
 sc.collection.objects.link(sun)
-for x in (-7, 7):   # soft light inside the classrooms, like the tubes
+for at in (-55, 55):   # soft light inside the classrooms, like the tubes
     l = bpy.data.objects.new("Classroom light", bpy.data.lights.new("Classroom light", "AREA"))
-    l.data.energy = 330
+    l.data.energy = 420
     l.data.shape = "RECTANGLE"
     l.data.size, l.data.size_y = 11, 8
-    l.location = P(x, 3.05, -5.5)
+    l.location = P(math.sin(math.radians(at)) * 20.5, 7.6, math.cos(math.radians(at)) * 20.5)
     sc.collection.objects.link(l)
 
 
@@ -216,8 +206,11 @@ def camera(name, pos, target, lens):
 
 cams = {
     "lineup": camera("Camera line-up", (LX, 1.35, 11.5), (LX, 0.8, 0), 39),
-    "class": camera("Camera classroom", (-11.9, 1.95, -1.7), (-6.6, 0.75, -6.4), 24),
-    "yard": camera("Camera yard", (1.8, 1.75, 13.6), (0.6, 1.45, 4), 28),
+    "front": camera("Camera front", (3.5, 2.6, 45.5), (-0.6, 4.4, 12), 27),
+    "air": camera("Camera from above", (30, 34, 66), (0, 0, 5), 32),
+    "cafeteria": camera("Camera cafeteria", (3.2, 5.6, 11.4), (-1.2, 2.3, -6), 20),
+    "class": camera("Camera classroom", (-22.6, 5.7, 7.6), (-13.2, 4.7, 11.6), 20),
+    "door": camera("Camera class door", (-3.2, 5.2, 10.9), (-8.4, 5.4, 11.7), 26),
 }
 sc.camera = cams["class"]
 sc.render.engine = "CYCLES"

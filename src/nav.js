@@ -1,113 +1,139 @@
-// 2D collision, line of sight and a small waypoint graph for walking around desks and walls.
-// Everything here works on the ground plane (x, z).
+// Collision, line of sight and a waypoint graph for a school with two floors joined by a ramp and a stair.
+//
+// Everything still works on the ground plan (x, z), but each solid has a bottom and a top (y0, y1) and may be
+// turned to any angle. `surface` answers "how high is the floor here, for someone at height y?".
+// Heights passed in are floor heights: where someone's feet are.
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const dist2d = (ax, az, bx, bz) => Math.hypot(bx - ax, bz - az);
 
-// Does segment a->b cross the axis-aligned box (grown by pad)?
-export function segHitsBox(ax, az, bx, bz, b, pad = 0) {
-  const minX = b.minX - pad;
-  const maxX = b.maxX + pad;
-  const minZ = b.minZ - pad;
-  const maxZ = b.maxZ + pad;
-  const dx = bx - ax;
-  const dz = bz - az;
-  const p = [-dx, dx, -dz, dz];
-  const q = [ax - minX, maxX - ax, az - minZ, maxZ - az];
-  let t0 = 0;
-  let t1 = 1;
-  for (let i = 0; i < 4; i++) {
-    if (p[i] === 0) {
-      if (q[i] < 0) return false;
-    } else {
-      const t = q[i] / p[i];
-      if (p[i] < 0) {
-        if (t > t1) return false;
-        if (t > t0) t0 = t;
-      } else {
-        if (t < t0) return false;
-        if (t < t1) t1 = t;
-      }
-    }
-  }
-  return true;
+const EYE = 1.15; // eyes above the floor
+const LEVELS_APART = 1.7;
+
+// Distance on the plan. People on different floors count as far apart, even one above the other.
+export function dist2d(ax, az, bx, bz, ay = 0, by = 0) {
+  const d = Math.hypot(bx - ax, bz - az);
+  const dy = Math.abs((by || 0) - (ay || 0));
+  return dy > LEVELS_APART ? d + 30 : d;
 }
 
 export class World2D {
-  constructor() {
-    this.boxes = []; // {minX,maxX,minZ,maxZ, tall, solid}
-    this.nodes = []; // {x,z, edges:[{i,d}]}
+  constructor({ surface = () => 0, rampAt = () => null, slabCut = () => false } = {}) {
+    this.boxes = []; // {cx,cz, hx,hz (half sizes), c,s (turn), y0,y1, tall, solid}
+    this.nodes = []; // {x,z,y, edges:[{i,d}]}
+    this.surface = surface;
+    this.rampAt = rampAt; // names the ramp or stair a point is on
+    this.slabCut = slabCut; // is the upper floor in the way of someone looking from one floor to the other at (x, z)?
   }
 
-  // h: height in metres (used by the camera to avoid clipping into things)
-  addBox(minX, maxX, minZ, maxZ, { tall = true, solid = true, h = tall ? 3.2 : 0.9 } = {}) {
-    const b = { minX, maxX, minZ, maxZ, tall, solid, h };
+  // A box turned by yaw: its local x runs along (cos, -sin) and its local z along (sin, cos), as in three.js.
+  // tall: it blocks sight. h: height above y0.
+  addTurned(cx, cz, hx, hz, yaw, { tall = true, solid = true, y0 = 0, h = tall ? 3.2 : 0.9 } = {}) {
+    const b = { cx, cz, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), y0, y1: y0 + h, tall, solid };
     this.boxes.push(b);
     return b;
   }
 
-  // Walls that block sight (desks and low walls do not).
-  sightBlocked(ax, az, bx, bz) {
+  addBox(minX, maxX, minZ, maxZ, opts) {
+    return this.addTurned((minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2, 0, opts);
+  }
+
+  // Where along a->b (0..1) does it pass through the box, grown by pad? null if it misses.
+  crossing(ax, az, bx, bz, b, pad) {
+    const px = ax - b.cx, pz = az - b.cz, qx = bx - ax, qz = bz - az;
+    const lx = px * b.c - pz * b.s, lz = px * b.s + pz * b.c;
+    const dx = qx * b.c - qz * b.s, dz = qx * b.s + qz * b.c;
+    let t0 = 0, t1 = 1;
+    const hx = b.hx + pad, hz = b.hz + pad;
+    if (Math.abs(dx) < 1e-9) { if (Math.abs(lx) > hx) return null; }
+    else {
+      const u = (-hx - lx) / dx, v = (hx - lx) / dx;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+      if (t0 > t1) return null;
+    }
+    if (Math.abs(dz) < 1e-9) { if (Math.abs(lz) > hz) return null; }
+    else {
+      const u = (-hz - lz) / dz, v = (hz - lz) / dz;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+      if (t0 > t1) return null;
+    }
+    this.t0 = t0; this.t1 = t1;
+    return t0;
+  }
+
+  // Walls that block sight (desks, railings and low walls do not).
+  sightBlocked(ax, az, bx, bz, ay = 0, by = 0) {
+    const ea = (ay || 0) + EYE, eb = (by || 0) + EYE;
     for (const b of this.boxes) {
-      if (b.tall && segHitsBox(ax, az, bx, bz, b, 0)) return true;
+      if (!b.tall || this.crossing(ax, az, bx, bz, b, 0) === null) continue;
+      const y = ea + (eb - ea) * (this.t0 + this.t1) / 2;
+      if (y > b.y0 && y < b.y1) return true;
+    }
+    return this.slabCut(ax, ea, az, bx, eb, bz);
+  }
+
+  walkBlocked(ax, az, bx, bz, pad, ay = 0, by = 0) {
+    ay = ay || 0; by = by || 0;
+    // A change of height is only possible along one ramp or stair
+    if (Math.abs(ay - by) > 0.35) {
+      const ra = this.rampAt(ax, az, ay), rb = this.rampAt(bx, bz, by);
+      if (!ra || ra !== rb) return true;
+    }
+    for (const b of this.boxes) {
+      if (!b.solid || this.crossing(ax, az, bx, bz, b, pad) === null) continue;
+      const y = ay + (by - ay) * (this.t0 + this.t1) / 2;
+      if (b.y0 < y + 1.3 && b.y1 > y + 0.3) return true;
     }
     return false;
   }
 
-  walkBlocked(ax, az, bx, bz, pad) {
+  // Push a circle out of every solid box at its height. r2: how far above the floor to check.
+  resolve(pos, r, only = null) {
+    const y = pos.y || 0;
     for (const b of this.boxes) {
-      if (b.solid && segHitsBox(ax, az, bx, bz, b, pad)) return true;
-    }
-    return false;
-  }
-
-  // Push a circle out of every solid box.
-  resolve(pos, r) {
-    for (const b of this.boxes) {
-      if (!b.solid) continue;
-      const cx = clamp(pos.x, b.minX, b.maxX);
-      const cz = clamp(pos.z, b.minZ, b.maxZ);
-      let dx = pos.x - cx;
-      let dz = pos.z - cz;
-      const d2 = dx * dx + dz * dz;
+      if (!b.solid || b.y0 >= y + 1.3 || b.y1 <= y + 0.3 || (only && !only(b))) continue;
+      const px = pos.x - b.cx, pz = pos.z - b.cz;
+      const lx = px * b.c - pz * b.s, lz = px * b.s + pz * b.c;
+      if (Math.abs(lx) > b.hx + r || Math.abs(lz) > b.hz + r) continue;
+      const qx = clamp(lx, -b.hx, b.hx), qz = clamp(lz, -b.hz, b.hz);
+      let nx = lx - qx, nz = lz - qz;
+      const d2 = nx * nx + nz * nz;
       if (d2 >= r * r) continue;
+      let ox, oz;
       if (d2 > 1e-8) {
-        const d = Math.sqrt(d2);
-        pos.x = cx + (dx / d) * r;
-        pos.z = cz + (dz / d) * r;
+        const k = r / Math.sqrt(d2);
+        ox = qx + nx * k; oz = qz + nz * k;
       } else {
         // Centre is inside the box: leave by the shortest side.
-        const opts = [
-          [pos.x - b.minX + r, -1, 0],
-          [b.maxX - pos.x + r, 1, 0],
-          [pos.z - b.minZ + r, 0, -1],
-          [b.maxZ - pos.z + r, 0, 1],
-        ].sort((a, c) => a[0] - c[0]);
-        pos.x += opts[0][1] * opts[0][0];
-        pos.z += opts[0][2] * opts[0][0];
+        ox = lx; oz = lz;
+        if (b.hx - Math.abs(lx) < b.hz - Math.abs(lz)) ox = Math.sign(lx || 1) * (b.hx + r);
+        else oz = Math.sign(lz || 1) * (b.hz + r);
       }
+      pos.x = b.cx + ox * b.c + oz * b.s;
+      pos.z = b.cz - ox * b.s + oz * b.c;
     }
   }
 
-  inBox(x, z, b) {
-    return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+  // Is the point (at height y, not a floor height) within this box, grown by pad?
+  inBox(x, z, b, pad = 0) {
+    const px = x - b.cx, pz = z - b.cz;
+    return Math.abs(px * b.c - pz * b.s) <= b.hx + pad && Math.abs(px * b.s + pz * b.c) <= b.hz + pad;
   }
 
-  pointInTall(x, z) {
-    return this.boxes.some((b) => b.tall && this.inBox(x, z, b));
+  pointInTall(x, z, y) {
+    return this.boxes.some((b) => b.tall && y > b.y0 && y < b.y1 && this.inBox(x, z, b));
   }
 
-  addNode(x, z) {
-    this.nodes.push({ x, z, edges: [] });
+  addNode(x, z, y = 0) {
+    this.nodes.push({ x, z, y, edges: [] });
   }
 
   buildGraph(pad = 0.32) {
     const n = this.nodes;
     for (let i = 0; i < n.length; i++) {
       for (let j = i + 1; j < n.length; j++) {
-        const d = dist2d(n[i].x, n[i].z, n[j].x, n[j].z);
-        if (d > 18) continue;
-        if (!this.walkBlocked(n[i].x, n[i].z, n[j].x, n[j].z, pad)) {
+        const d = Math.hypot(n[i].x - n[j].x, n[i].z - n[j].z);
+        if (d > 19) continue;
+        if (!this.walkBlocked(n[i].x, n[i].z, n[j].x, n[j].z, pad, n[i].y, n[j].y)) {
           n[i].edges.push({ i: j, d });
           n[j].edges.push({ i, d });
         }
@@ -116,22 +142,23 @@ export class World2D {
   }
 
   // Returns a list of [x,z] points to walk through, ending at the goal.
-  path(ax, az, bx, bz, pad = 0.3) {
-    if (!this.walkBlocked(ax, az, bx, bz, pad)) return [[bx, bz]];
+  path(ax, az, bx, bz, ay = 0, by = 0, pad = 0.3) {
+    if (!this.walkBlocked(ax, az, bx, bz, pad, ay, by)) return [[bx, bz]];
     const n = this.nodes;
-    const near = (x, z) => {
+    const near = (x, z, y) => {
       const vis = [];
       let best = -1;
       let bd = Infinity;
       for (let i = 0; i < n.length; i++) {
-        const d = dist2d(x, z, n[i].x, n[i].z);
-        if (d < bd) { bd = d; best = i; }
-        if (d < 16 && !this.walkBlocked(x, z, n[i].x, n[i].z, pad * 0.6)) vis.push({ i, d });
+        const d = Math.hypot(x - n[i].x, z - n[i].z);
+        const same = Math.abs(n[i].y - y) < LEVELS_APART + 0.2;
+        if (same && d < bd) { bd = d; best = i; }
+        if (d < 19 && !this.walkBlocked(x, z, n[i].x, n[i].z, pad * 0.6, y, n[i].y)) vis.push({ i, d });
       }
-      return vis.length ? vis : [{ i: best, d: bd }];
+      return vis.length ? vis : best < 0 ? [] : [{ i: best, d: bd }];
     };
-    const starts = near(ax, az);
-    const ends = near(bx, bz);
+    const starts = near(ax, az, ay);
+    const ends = near(bx, bz, by);
     const endCost = new Map(ends.map((e) => [e.i, e.d]));
     // Dijkstra over the small graph
     const dist = new Array(n.length).fill(Infinity);

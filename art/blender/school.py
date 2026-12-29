@@ -2,8 +2,8 @@
 
     python art/blender/school.py            # needs `pip install bpy`
 
-Writes assets/models/school.glb. The shell is modelled in place, in the game's own metres
-(see ROOMS and HALL in src/world.js). Props sit at the origin and the game places them.
+Writes assets/models/school.glb. The building and compound are in circle.py.
+Props sit at the origin and the game (src/world.js) places them.
 """
 import math
 import os
@@ -15,20 +15,12 @@ import bpy
 import bmesh
 from mathutils import Vector, Matrix, noise
 from kit import *
+import circle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 TEX = os.path.join(HERE, "textures")
-WALL_H = 4.48  # ceiling height
-EAVE, RIDGE = 4.57, 7.55   # roof height along the front and back edges
-T = 0.15
-END = 16      # x of the two end walls
-BACK = -13.2  # z of the back wall
-WINDOWS_BACK = [-13.2, -8.7, -4.2, 4.2, 8.7, 13.2]
-WINDOWS_FRONT = [-12.9, -7.7, 7.7, 12.9]
-PILLARS = [-15.6, -12.8, -10, -6, -2, 2, 6, 10, 12.8, 15.6]
 CANOPY_Y = 3.3
-GAPS = [(-9.2, -6.8), (-1, 1), (6.8, 9.2)]
 
 
 def mats():
@@ -39,7 +31,11 @@ def mats():
         "cream": M("Cream", "#f4e7c4", 0.85), "blue": M("Blue", "#3f8fc9", 0.8), "navy": M("Navy", "#1f4f7a", 0.6),
         "white": M("Paint", "#fafafa", 0.6), "glass": M("Glass", "#bfe6ff", 0.15, emit=0.5), "tube": M("Tube", "#ffffff", 0.3, emit=2.0),
         "leaf": M("Leaf", "#3f7d2c", 0.8), "leaf2": M("Leaf2", "#5a9a35", 0.8), "bark": M("Bark", "#6b4428", 0.9), "rust": M("Rust", "#8a4b2a", 0.6, 0.35),
-        "wall": M("Wall", image=tex("wall"), rough=0.88), "roof": M("Roof", "#b4714f", 0.5, 0.45, double=True), "step": M("Concrete", "#b9a88f", 0.92),
+        "step": M("Concrete", "#b9a88f", 0.92),
+        "earth": M("Earth", image=tex("earth"), rough=0.95, scale=(0.5, 0.5)), "tile": M("Tile", image=tex("tile"), rough=0.75), "plank": M("Plank", image=tex("plank"), rough=0.7),
+        "stone": M("Stone", image=tex("stone"), rough=0.95), "imi": M("Imigongo", image=tex("imigongo"), rough=0.85), "brown": M("BrownFloor", image=tex("brownfloor"), rough=0.5),
+        "mat": M("Mat", image=tex("mat"), rough=0.95), "grass": M("Grass", "#6f9a3f", 0.95), "grass2": M("Grass2", "#7ba847", 0.95), "clay": M("Clay", "#b9683f", 0.95),
+        "tarmac": M("Tarmac", "#5d5a58", 0.95), "path": M("Path", "#d9ae7c", 1.0), "carPaint": M("CarPaint", "#c0392b", 0.35), "tyre": M("Tyre", "#23211f", 0.9), "window": M("Window", "#2c3d4a", 0.2),
         "mango": M("Mango", "#f0a02c", 0.45), "paper": M("Paper", "#ffffff", 0.9), "chalk": M("Chalk", "#fffdf0", 1.0), "felt": M("Felt", "#39404a", 0.95),
         "book": M("BookCover", "#2e86de", 0.6), "yellow": M("Yellow", "#e1b12c", 0.5), "ink": M("Ink", "#2b4f8f", 0.7), "red": M("Red", "#c0392b", 0.55),
         "ceiling": M("Ceiling", "#fbf7ee", 0.9, emit=0.15),
@@ -178,24 +174,6 @@ def build(coll):
     b.paint("yellow", lambda bm: lathe([(0, 0.1), (0.02, 0.1), (0.035, 0.03), (0.08, 0.025)], 14)(bm, (0.02, 2.025, 0.32)))
     keep(b)
 
-    # ------------------------------------------------ louvred window with burglar bars, facing +z
-    for nm, w in (("windowWide", 2.2), ("windowNarrow", 1.8)):
-        b = B(nm)
-        for y in (-0.65, 0.65):
-            b.box("navy", (w + 0.2, 0.1, 0.12), (0, y, 0.03), 0.02)
-        for x in (-w / 2 - 0.05, w / 2 + 0.05, 0):
-            b.box("navy", (0.1 if x else 0.06, 1.3, 0.11), (x, 0, 0.03), 0.018)
-        b.box("cream", (w + 0.36, 0.06, 0.2), (0, -0.72, 0.07), 0.02)     # sill
-        b.box("glass", (w, 1.22, 0.01), (0, 0, 0.0), 0)
-        for i in range(7):
-            b.box("white", (w, 0.13, 0.014), (0, -0.51 + i * 0.17, 0.035), 0, rot=Matrix.Rotation(0.6, 4, "X"))
-        for i in range(7):
-            x = -w / 2 + w * (i + 0.5) / 7
-            b.rod("metal", (x, -0.6, 0.1), (x, 0.6, 0.1), 0.012, 4)
-        for y in (-0.3, 0.3):
-            b.rod("metal", (-w / 2, y, 0.1), (w / 2, y, 0.1), 0.012, 4)
-        keep(b)
-
     # ------------------------------------------------ ceiling fan: fixed rod and spinning blades
     b = B("fanRod")
     b.rod("metal", (0, 0.98, 0), (0, -0.16, 0), 0.02)
@@ -234,10 +212,10 @@ def build(coll):
 
     # ------------------------------------------------ door leaf, hinged at x=0 and opening along +z
     b = B("door")
-    b.box("navy", (0.06, 2.12, 0.84), (0, 1.08, 0.46), 0.015)
+    b.box("woodDark", (0.06, 2.12, 0.84), (0, 1.08, 0.46), 0.015)
     for x in (-0.034, 0.034):
         for y, h in ((1.62, 0.8), (0.62, 0.86)):
-            b.box("blue", (0.018, h, 0.6), (x, y, 0.46), 0.008)
+            b.box("wood", (0.018, h, 0.6), (x, y, 0.46), 0.008)
         b.paint("yellow", lambda bm: ellipsoid(bm, (x * 1.9, 1.05, 0.8), (0.028, 0.028, 0.028), 8, 6))
     for y in (0.3, 1.85):
         b.rod("metal", (0, y, 0.03), (0, y + 0.12, 0.03), 0.022)
@@ -278,27 +256,27 @@ def build(coll):
 
     b = B("signPosts")
     for x in (-3, 3):
-        b.rod("metal", (x, 0, 0.06), (x, 3.25, 0.06), 0.065, 12)
+        b.rod("wood", (x, 0, 0.06), (x, 3.25, 0.06), 0.065, 12)
         b.paint("yellow", lambda bm: ellipsoid(bm, (x, 3.33, 0.06), (0.09, 0.09, 0.09), 8, 6))
     for y in (1.56, 3.24):
-        b.box("navy", (6.5, 0.09, 0.09), (0, y, 0.0), 0.02)
+        b.box("woodDark", (6.5, 0.09, 0.09), (0, y, 0.0), 0.02)
     for x in (-3.23, 3.23):
-        b.box("navy", (0.09, 1.7, 0.09), (x, 2.4, 0.0), 0.02)
+        b.box("woodDark", (0.09, 1.7, 0.09), (x, 2.4, 0.0), 0.02)
     keep(b)
 
     b = B("gate")
     for x in (-3, 3):
-        b.box("cream", (0.42, 2.3, 0.42), (x, 1.15, 0), 0.04).box("blue", (0.45, 0.9, 0.45), (x, 0.45, 0), 0.04)
-        b.box("cream", (0.54, 0.1, 0.54), (x, 2.34, 0), 0.03)
-        b.paint("cream", lambda bm: ellipsoid(bm, (x, 2.5, 0), (0.17, 0.17, 0.17), 10, 6))
+        b.box("earth", (0.42, 2.3, 0.42), (x, 1.15, 0), 0.04).box("stone", (0.45, 0.9, 0.45), (x, 0.45, 0), 0.04)
+        b.box("earth", (0.54, 0.1, 0.54), (x, 2.34, 0), 0.03)
+        b.paint("earth", lambda bm: ellipsoid(bm, (x, 2.5, 0), (0.17, 0.17, 0.17), 10, 6))
     for sgn in (-1, 1):
         for i in range(6):
             x = sgn * (0.14 + i * 0.5)
             top = 1.72 + 0.32 * (i / 5) ** 2
-            b.rod("navy", (x, 0.1, 0), (x, top, 0), 0.022)
+            b.rod("woodDark", (x, 0.1, 0), (x, top, 0), 0.022)
             b.paint("yellow", lambda bm: tube(bm, [(x, top + 0.02, 0), (x, top + 0.1, 0)], [0.034, 0.008], 5, False))
         for y in (0.22, 0.95, 1.6):
-            b.box("navy", (2.6, 0.05, 0.04), (sgn * 1.39, y, 0), 0.012)
+            b.box("woodDark", (2.6, 0.05, 0.04), (sgn * 1.39, y, 0), 0.012)
         b.paint("yellow", lambda bm: grid(bm, lambda u, v: P(sgn * 1.4 + math.cos(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 1.275 + math.sin(u * TAU) * (0.23 + 0.02 * math.cos(v * TAU)), 0.02 * math.sin(v * TAU)), 14, 3))
     keep(b)
 
@@ -358,94 +336,7 @@ def build(coll):
     b.box("woodDark", (0.14, 0.028, 0.062), (0, 0.012, 0), 0.01).box("felt", (0.134, 0.026, 0.056), (0, -0.013, 0), 0.006)
     keep(b)
 
-    # ------------------------------------------------ the building itself
-    b = B("shell")
-
-    def wall(x0, x1, z0, z1, h=WALL_H, y0=0.0):
-        b.box("wall", (x1 - x0, h, z1 - z0), ((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2), 0.02)
-    wall(-END - T, END + T, BACK - T, BACK + T)
-    wall(-END - T, -END + T, BACK, 4.2)
-    wall(END - T, END + T, BACK, 4.2)
-    wall(-T, T, BACK, 0)
-    for x0, x1 in ((-END, -3.8), (-2.2, 2.2), (3.8, END)):
-        wall(x0, x1, -T, T)
-    for d in (-3, 3):
-        b.box("cream", (1.64, WALL_H - 2.25, 2 * T), (d, 2.25 + (WALL_H - 2.25) / 2, 0), 0.012)
-        for s in (-1, 1):
-            b.box("navy", (0.09, 2.3, 2 * T + 0.08), (d + s * 0.8, 1.15, 0), 0.02)
-        b.box("navy", (1.76, 0.1, 2 * T + 0.08), (d, 2.28, 0), 0.02)
-    # dark skirting along the classroom and veranda walls
-    for x0, x1, z in ((-END + T, -T, BACK + T), (T, END - T, BACK + T), (-END + T, -3.85, T), (-2.15, 2.15, T), (3.85, END - T, T)):
-        b.box("navy", (x1 - x0, 0.13, 0.035), ((x0 + x1) / 2, 0.075, z + 0.012), 0.012)
-    # veranda pillars with a fat base and a capital
-    for x in PILLARS:
-        b.box("cream", (0.34, WALL_H, 0.34), (x, WALL_H / 2, 4.1), 0.05).box("blue", (0.40, 0.95, 0.40), (x, 0.475, 4.1), 0.045)
-        b.box("cream", (0.44, 0.07, 0.44), (x, 0.975, 4.1), 0.025).box("cream", (0.46, 0.1, 0.46), (x, WALL_H - 0.15, 4.1), 0.03)
-    start = -END + 0.1
-    for g0, g1 in [*GAPS, (END - 0.1, END - 0.1)]:
-        ln = g0 - start
-        b.box("blue", (ln, 0.75, 0.2), (start + ln / 2, 0.375, 4.1), 0.02).box("cream", (ln + 0.04, 0.07, 0.32), (start + ln / 2, 0.78, 4.1), 0.025)
-        start = g1
-    for g0, g1 in GAPS:
-        b.box("step", (g1 - g0, 0.12, 0.6), ((g0 + g1) / 2, 0.06, 4.55), 0.03)
-    # beam, fascia and rafters under the tin roof
-    b.box("woodDark", (2 * END + 0.4, 0.16, 0.14), (0, WALL_H - 0.02, 4.1), 0.02).box("navy", (2 * END + 1.4, 0.34, 0.07), (0, WALL_H - 0.08, 4.95), 0.015)
-    for i in range(END + 1):
-        x = -END + i * 2
-        b.box("woodDark", (0.08, 0.12, 1.3), (x, WALL_H + 0.1, 4.35), 0.012, rot=Matrix.Rotation(-0.153, 4, "X"))
-    # gable ends between the walls and the roof
-    for x in (-END, END):
-        def gable(bm, x=x):
-            pts = [(BACK - T, WALL_H - 0.02), (4.2, WALL_H - 0.02), (4.2, 4.68), (BACK - T, 7.38)]
-            for dx, rev in ((-0.1, True), (0.1, False)):
-                q = [bm.verts.new(P(x + dx, y, z)) for z, y in pts]
-                bm.faces.new(q[::-1] if rev else q)
-        b.paint("cream", gable, fix=False)
-    b.box("cream", (2 * END + 0.2, 2.86, 0.2), (0, 5.89, BACK - 0.05), 0.01)
-    shell = keep(b, uv=0)
-    # the painted wall picture: 3 m wide, full height
-    me = shell.data
-    uv = me.uv_layers.active or me.uv_layers.new()
-    for p in me.polygons:
-        ax = 0 if abs(p.normal.x) > abs(p.normal.y) else 1
-        for li in p.loop_indices:
-            c = me.vertices[me.loops[li].vertex_index].co
-            uv.data[li].uv = ((c.y if ax == 0 else c.x) / 3, max(0.004, min(0.996, c.z / WALL_H)))
-
-    # corrugated tin roof with real ridges, some sheets rustier than others
-    bm = bmesh.new()
-    nx = 2 * END + 1.6
-    ridges = 168
-    rz, rl = BACK - 0.9, 6.43   # back edge and the length of each row of sheets
-    before = set()
-    for row in range(3):
-        z0, z1 = rz + row * rl, rz + (row + 1) * rl + 0.12
-
-        def f(u, v, row=row, z0=z0, z1=z1):
-            z = z0 + (z1 - z0) * v
-            x = -nx / 2 + nx * u
-            return P(x, RIDGE + (EAVE - RIDGE) * (z - rz) / 19.3 + 0.032 * math.cos(u * ridges * TAU) + 0.025 * (2 - row), z)
-        grid(bm, f, ridges * 3, 1, wrap=False, flip=True)
-    roof = obj_from_bm("roof", bm, [m["roof"], m["rust"]], True, coll)
-    rnd = random.Random(11)
-    rusty = {(r, s) for r in range(3) for s in range(27) if rnd.random() < 0.17}
-    for p in roof.data.polygons:
-        c = p.center
-        if (min(2, int((-c.y - rz) / (rl + 0.02))), int((c.x + nx / 2) / nx * 27)) in rusty:
-            p.material_index = 1
-    out["roof"] = roof
-
-    # ------------------------------------------------ yard wall
-    b = B("yardWall")
-    for x0, x1, z0, z1 in ((-20, -3.2, 21, 21.3), (3.2, 20, 21, 21.3), (-20.3, -20, 4.2, 21.3), (20, 20.3, 4.2, 21.3), (-20.3, -END, 4.2, 4.5), (END, 20.3, 4.2, 4.5)):
-        cx, cz, sx, sz = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
-        b.box("cream", (sx, 1.95, sz), (cx, 0.975, cz), 0.03).box("blue", (sx + 0.03, 0.8, sz + 0.03), (cx, 0.4, cz), 0)
-        b.box("cream", (sx + 0.12, 0.09, sz + 0.12), (cx, 1.98, cz), 0.03)
-        n = max(1, round(max(sx, sz) / 3.4))
-        for i in range(n + 1):
-            x, z = (x0 + sx * i / n, cz) if sx > sz else (cx, z0 + sz * i / n)
-            b.box("cream", (0.4, 2.12, 0.4), (x, 1.06, z), 0.04).box("blue", (0.43, 0.84, 0.43), (x, 0.42, z), 0)
-    keep(b)
+    circle.build(B, m, coll, keep, lathe)
     return out
 
 
@@ -476,7 +367,7 @@ def bake_ao(objs, samples=48):
         o.hide_render = False
 
 
-AO = ["desk", "teacherDesk", "cupboard", "windowWide", "windowNarrow", "boardFrame", "bench", "treeTrunk", "treeCanopy", "door", "gate", "bell", "flagpole"]
+AO = ["desk", "teacherDesk", "cupboard", "shelf", "lowTable", "kitchen", "car", "bus", "podium", "bayOuter", "bayDoor", "boardFrame", "bench", "treeTrunk", "treeCanopy", "door", "gate", "bell", "flagpole"]
 
 
 def paint_canopy(o):

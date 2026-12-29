@@ -2,7 +2,7 @@
 
 A students-vs-teachers chaos game set in an African day school, built for the browser with Three.js.
 
-Students try to cause as much chaos as possible (throwing paper, drumming on desks, shoving classmates) while blending in with the crowd of normal students. Teachers try to catch them in the act. Anyone caught gets carried out and thrown into the yard.
+Students try to cause as much chaos as possible (throwing paper, drumming on desks, shoving classmates) while blending in with the crowd of normal students. Teachers try to catch them in the act. Anyone caught gets carried down to detention in the cafeteria.
 
 This first version is **solo**: you pick a side and the computer plays everyone else. Online students-vs-teachers multiplayer is the next step.
 
@@ -34,7 +34,7 @@ Blend in. Score chaos points without a teacher seeing you do it.
 Three troublemakers are hidden among thirty students. They only act up when you're not looking.
 
 - Watch for students drumming or throwing, and for where everyone else turns to look.
-- Grab a student (E). If they're guilty, carry them to the yard and throw them out (E again). Grabbing an innocent student adds to the chaos.
+- Grab a student (E). If they're guilty, carry them down to the cafeteria and put them in detention (E again). Grabbing an innocent student adds to the chaos.
 - Shout "Silence!" (R) to calm everyone near you for a few seconds.
 - Catch all three before the class chaos meter fills up.
 
@@ -63,10 +63,10 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/camera.js`: the follow camera (wall, ceiling and pillar collision, shoulder swap, over-the-head view in corners, see-through trees and classmates)
 - `src/boot.js`: loads the 3D models with a progress bar, then starts the game
 - `src/models.js`: reads the Blender models, batches the furniture and assembles rigged characters
-- `src/world.js`: lays out the school (classrooms, veranda, yard), with collision, posters and lighting
+- `src/world.js`: lays out the school (five classes in a ring, cafeteria, ramp, stair, compound), with floor heights, collision, signs and lighting. Class and teacher names are in `CLASSES`
 - `src/character.js`: picks each character's uniform, hair and colours, and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
-- `src/nav.js`: collision, line of sight and the waypoint graph used for walking around
+- `src/nav.js`: collision, line of sight and the waypoint graph, on two floors joined by a ramp and a stair
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises
 - `src/audio.js`: synthesised sound (the wheel-rim school bell, whistle, crowd reactions)
@@ -82,7 +82,8 @@ Characters, the school building, furniture, trees and throwable items are modell
 ```sh
 pip install bpy                               # Blender as a Python module (or run the scripts with `blender -b -P`)
 python art/blender/characters.py              # bodies, uniforms, hair, faces and the rig
-python art/blender/school.py                  # building, furniture, yard and items
+python art/blender/school.py                  # furniture and items, plus the building and compound (circle.py)
+node art/blender/export_layout.cjs            # copies the game's layout and signs for the previews (needs Playwright)
 python art/blender/showcase.py out/           # a .blend with every part and a dressed school, plus preview renders
 ```
 

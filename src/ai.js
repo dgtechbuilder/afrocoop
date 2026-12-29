@@ -1,7 +1,8 @@
 // Behaviour for computer-controlled students and teachers.
 import { dist2d } from "./nav.js";
-import { YARD_THROW, zoneOf, ROOMS } from "./world.js";
+import { DETENTION, PATROL, zoneOf, ROOMS } from "./world.js";
 
+const CARRY_SPEED = 3.3; // about 17 seconds from a class down to detention
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const angleTo = (from, x, z) => Math.atan2(x - from.x, z - from.z);
@@ -51,6 +52,7 @@ export class StudentBrain {
     seat.occupant = this.ch;
     this.ch.x = seat.x;
     this.ch.z = seat.z;
+    this.ch.y = seat.y;
     this.ch.yaw = seat.yaw;
     this.ch.pose = "sit";
     this.state = "seated";
@@ -74,8 +76,11 @@ export class StudentBrain {
     seat.reserved = this.ch;
   }
 
-  goTo(x, z, then, speed = this.ch.walkSpeed) {
-    this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z);
+  // y: the floor height of the goal, when it may be on the other floor
+  goTo(x, z, then, speed = this.ch.walkSpeed, y = this.ch.y) {
+    this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z, this.ch.y, y);
+    this.goalY = y;
+    if (this.ch.pose === "mat") this.ch.pose = "stand";
     this.state = "walking";
     this.then = then;
     this.speed = speed;
@@ -92,22 +97,24 @@ export class StudentBrain {
         this.goTo(s.ax, s.az, () => {
           if (!s.occupant) this.settleInto(s);
           else { s.reserved = null; this.chooseNext(); }
-        });
+        }, undefined, s.y);
         return;
       }
     }
     const h = pick(g.hangouts);
-    this.goTo(h.x + rand(-0.8, 0.8), h.z + rand(-0.6, 0.6), () => {
+    const j = h.mat ? 0.15 : 0.7;
+    this.goTo(h.x + rand(-j, j), h.z + rand(-j, j), () => {
       this.state = "hang";
       this.timer = rand(8, 22);
-    });
+      if (h.mat && !this.rival) { this.ch.pose = "mat"; this.ch.yaw = h.yaw; } // sit down on the mat to eat
+    }, undefined, h.y);
   }
 
   react(ev) {
     const ch = this.ch;
     if (ev.actor === ch || this.out) return;
-    const d = dist2d(ch.x, ch.z, ev.x, ev.z);
-    if (d > 8 || this.game.world.sightBlocked(ch.x, ch.z, ev.x, ev.z)) return;
+    const d = dist2d(ch.x, ch.z, ev.x, ev.z, ch.y, ev.y);
+    if (d > 8 || this.game.world.sightBlocked(ch.x, ch.z, ev.x, ev.z, ch.y, ev.y)) return;
     // Everyone turns to look at what happened. This is also the clue for a watchful teacher.
     const a = angleTo(ch, ev.x, ev.z);
     let rel = a - ch.yaw;
@@ -190,12 +197,12 @@ export class StudentBrain {
       case "walking": {
         const done = ch.followPath(dt, this.speed, g.world);
         // Stuck detection: if we barely moved for a while, re-plan.
-        const moved = dist2d(ch.x, ch.z, this.lastPos[0], this.lastPos[1]);
+        const moved = Math.hypot(ch.x - this.lastPos[0], ch.z - this.lastPos[1]);
         this.lastPos = [ch.x, ch.z];
         this.stuckT = moved < dt * 0.2 ? this.stuckT + dt : 0;
         if (this.stuckT > 1.5 && ch.path && ch.path.length) {
           const end = ch.path[ch.path.length - 1];
-          ch.path = g.world.path(ch.x, ch.z, end[0], end[1]);
+          ch.path = g.world.path(ch.x, ch.z, end[0], end[1], ch.y, this.goalY);
           if (this.stuckT > 4) ch.path.shift();
           if (this.stuckT > 6) { ch.path = null; }
         }
@@ -226,27 +233,27 @@ export class StudentBrain {
         g.noise(ch, ch.x, ch.z, 1);
         g.addChaos(1.2);
       }
-      if (g.playerSees(ch) && dist2d(ch.x, ch.z, p.x, p.z) < 7) this.drumT = Math.min(this.drumT, 0.3);
+      if (g.playerSees(ch) && dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y) < 7) this.drumT = Math.min(this.drumT, 0.3);
       if (this.drumT <= 0) ch.action = null;
       return;
     }
     this.chaosTimer -= dt * (g.calmUntil > g.now ? 0 : 1);
     if (this.chaosTimer > 0) return;
-    if (g.playerSees(ch) || dist2d(ch.x, ch.z, p.x, p.z) < 5) {
+    if (g.playerSees(ch) || dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y) < 5) {
       this.chaosTimer = rand(1, 3);
       return;
     }
     const pace = Math.max(0.5, 1 - g.elapsed / 300);
     this.chaosTimer = rand(7, 13) * pace;
     const r = Math.random();
-    const victims = g.students.filter((s) => s !== ch && !s.brain.out && dist2d(s.x, s.z, ch.x, ch.z) < 8 && !g.world.sightBlocked(ch.x, ch.z, s.x, s.z));
+    const victims = g.students.filter((s) => s !== ch && !s.brain.out && dist2d(s.x, s.z, ch.x, ch.z, s.y, ch.y) < 8 && !g.world.sightBlocked(ch.x, ch.z, s.x, s.z, ch.y, s.y));
     if (r < 0.4 && (ch.pose === "sit" || g.nearDesk(ch.x, ch.z))) {
       ch.play("drum", 3);
       this.drumT = 3;
       g.chaosEvent(ch, ch.x, ch.z, "noise");
     } else if (victims.length) {
       const v = pick(victims);
-      if (dist2d(v.x, v.z, ch.x, ch.z) < 1.4 && ch.pose === "stand") {
+      if (dist2d(v.x, v.z, ch.x, ch.z, v.y, ch.y) < 1.4 && ch.pose === "stand") {
         g.shove(ch, v);
       } else {
         ch.yaw = angleTo(ch, v.x, v.z);
@@ -272,8 +279,8 @@ export class TeacherBrain {
     this.sweepT = 0;
     if (room) {
       const R = ROOMS[room];
-      this.boardSpot = { x: R.boardX - R.face * 1.3, z: R.boardZ };
-      this.boardYaw = R.face < 0 ? -Math.PI / 2 : Math.PI / 2;
+      this.boardSpot = R.board;
+      this.boardYaw = R.boardYaw;
     }
   }
 
@@ -287,14 +294,14 @@ export class TeacherBrain {
 
   canSee(c, range = 15, fov = 0.95) {
     const ch = this.ch;
-    const d = dist2d(ch.x, ch.z, c.x, c.z);
+    const d = dist2d(ch.x, ch.z, c.x, c.z, ch.y, c.y);
     if (d > range) return false;
     if (d > 1.2 && angleDiff(angleTo(ch, c.x, c.z), this.lookDir()) > fov) return false;
-    return !this.game.world.sightBlocked(ch.x, ch.z, c.x, c.z);
+    return !this.game.world.sightBlocked(ch.x, ch.z, c.x, c.z, ch.y, c.y);
   }
 
-  goTo(x, z, then, speed = 1.3, ghost = false) {
-    this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z);
+  goTo(x, z, then, speed = 1.3, ghost = false, y = this.ch.y) {
+    this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z, this.ch.y, y);
     this.then = then;
     this.speed = speed;
     this.moving = true;
@@ -306,14 +313,14 @@ export class TeacherBrain {
     ch.headYawTarget = 0;
     if (this.room) {
       this.state = "walkback";
-      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(4, 7); });
+      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(4, 7); }, 1.6, false, this.boardSpot.y);
     } else {
       this.state = "patrol";
       this.moving = false;
     }
   }
 
-  investigate(x, z, line) {
+  investigate(x, z, line, y) {
     if (this.busy) return;
     this.state = "investigate";
     if (line) this.game.say(this.ch, line, 1.8);
@@ -322,7 +329,7 @@ export class TeacherBrain {
       this.state = "looking";
       this.timer = 3;
       this.ch.play("lookaround", 3);
-    }, 1.9);
+    }, 1.9, false, y);
   }
 
   onHit(fromX, fromZ) {
@@ -362,17 +369,17 @@ export class TeacherBrain {
     while (this.lastNoise < g.noises.length) {
       const n = g.noises[this.lastNoise++];
       if (this.busy || ["investigate", "looking"].includes(this.state)) continue;
-      const blocked = g.world.sightBlocked(ch.x, ch.z, n.x, n.z);
+      const blocked = g.world.sightBlocked(ch.x, ch.z, n.x, n.z, ch.y, n.y);
       const range = (blocked ? 7 : 14) * n.loud;
-      if (dist2d(ch.x, ch.z, n.x, n.z) < range && Math.random() < 0.6) {
-        this.investigate(n.x, n.z, Math.random() < 0.5 ? pick(LINES.teacherNoise) : null);
+      if (dist2d(ch.x, ch.z, n.x, n.z, ch.y, n.y) < range && Math.random() < 0.6) {
+        this.investigate(n.x, n.z, Math.random() < 0.5 ? pick(LINES.teacherNoise) : null, n.y);
       }
     }
 
     // Watching the player student
     if (g.mode === "student" && p && !this.busy && g.playerFree() && g.now > g.graceUntil) {
       const sees = this.canSee(p);
-      const d = dist2d(ch.x, ch.z, p.x, p.z);
+      const d = dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y);
       let rate = 0;
       if (sees && g.playerActing()) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
       else if (sees && g.playerRunning() && !g.chaosNearby(p.x, p.z)) rate = 0.6;
@@ -426,20 +433,19 @@ export class TeacherBrain {
         break;
       case "patrol":
         if (!this.moving) {
-          const route = [[-12.5, 2.2], [-3, 0.9, "peekA"], [0, 2.2], [3, 0.9, "peekB"], [12.5, 2.2], [3, 0.9, "peekB"], [0, 6], [-3, 0.9, "peekA"]];
-          const [x, z, peek] = route[this.patrolIdx++ % route.length];
-          this.goTo(x, z, () => {
-            if (peek) {
+          const stop = PATROL[this.patrolIdx++ % PATROL.length];
+          this.goTo(stop.x, stop.z, () => {
+            if (stop.look !== undefined) {
               this.state = "peek";
               this.timer = rand(2.5, 4.5);
-              ch.yaw = Math.PI;
+              this.peekYaw = ch.yaw = stop.look;
               this.sweepT = 0;
             }
-          }, 1.25);
+          }, 1.9, false, stop.y);
         }
         break;
       case "peek":
-        ch.yaw = Math.PI;
+        ch.yaw = this.peekYaw;
         this.sweepT += dt;
         ch.headYawTarget = Math.sin(this.sweepT * 1.1) * 0.5;
         this.timer -= dt;
@@ -457,25 +463,26 @@ export class TeacherBrain {
         this.repath -= dt;
         if (this.repath <= 0) {
           this.repath = 0.4;
-          this.goTo(t.x, t.z, null, 3.4, true);
+          this.goTo(t.x, t.z, null, 3.4, true, t.y);
         }
-        if (dist2d(ch.x, ch.z, t.x, t.z) < 1.3) {
+        if (dist2d(ch.x, ch.z, t.x, t.z, ch.y, t.y) < 1.3) {
           this.moving = false;
           ch.path = null;
           g.pickUp(this, t);
           this.state = "carry";
           ch.play("carry", 0);
-          this.goTo(YARD_THROW.x + rand(-3, 3), YARD_THROW.z - 4.5, () => {
+          // Down to the cafeteria: far enough that a student has time to get the class shouting
+          this.goTo(DETENTION.stand.x + rand(-0.8, 0.8), DETENTION.stand.z, () => {
             this.state = "throwing";
             this.timer = 0.4;
-            ch.yaw = 0;
-          }, 1.7);
+            ch.yaw = DETENTION.yaw;
+          }, CARRY_SPEED, false, 0);
         }
         break;
       }
       case "carry":
         // A noisy class slows the teacher down
-        if (this.target === g.player) this.speed = 1.7 * (1 - 0.35 * g.escape);
+        if (this.target === g.player) this.speed = CARRY_SPEED * (1 - 0.35 * g.escape);
         break;
       case "throwing":
         this.timer -= dt;
@@ -502,7 +509,7 @@ export class TeacherBrain {
       let k = this.suspects.get(r) || 0;
       if (!b.free) { this.suspects.set(r, 0); continue; }
       const sees = this.canSee(r);
-      const d = dist2d(this.ch.x, this.ch.z, r.x, r.z);
+      const d = dist2d(this.ch.x, this.ch.z, r.x, r.z, this.ch.y, r.y);
       let rate = 0;
       if (sees && r.actingUntil > g.now) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
       else if (sees && r.running && !g.chaosNearby(r.x, r.z, r)) rate = 0.6;
@@ -513,13 +520,12 @@ export class TeacherBrain {
   }
 
   stroll() {
-    const s = this.room === "A" ? -1 : 1;
-    const pts = [[s * 14.4, -7.9], [s * 8, -7.9], [s * 2, -5.3], [s * 8, -5.3], [s * 8, -1.7], [s * 14.4, -1.7], [s * 8, -11.45]];
+    const pts = ROOMS[this.room].stroll;
     const a = pick(pts);
     this.state = "stroll";
-    this.goTo(a[0], a[1], () => {
+    this.goTo(a.x, a.z, () => {
       const b = pick(pts);
-      this.goTo(b[0], b[1], null, 1.2);
+      this.goTo(b.x, b.z, null, 1.2);
     }, 1.2);
   }
 }

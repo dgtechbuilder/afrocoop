@@ -1,7 +1,7 @@
 // Noise Makers: a students-vs-teachers chaos game set in an African day school.
 // Solo version: you play one side, the computer plays everyone else.
 import * as THREE from "three";
-import { buildWorld, addLights, zoneOf, YARD_THROW, WALL_H } from "./world.js";
+import { buildWorld, addLights, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
 import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
@@ -32,7 +32,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 120);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 190);
 function resize() {
   const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
   renderer.setSize(w, h, false);
@@ -46,7 +46,7 @@ window.addEventListener("orientationchange", () => { resize(); setTimeout(resize
 if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 resize();
 
-addLights(scene);
+const sunlight = addLights(scene);
 const W = buildWorld(scene);
 const world = W.w2;
 
@@ -106,24 +106,24 @@ const game = {
     ch.talkT = Math.min(dur, 1.4);
   },
   noise(actor, x, z, loud = 1) {
-    game.noises.push({ actor, x, z, loud, t: game.now });
+    game.noises.push({ actor, x, z, y: actor.y, loud, t: game.now });
   },
   chaosEvent(actor, x, z, kind) {
-    game.events.push({ actor, x, z, kind, t: game.now });
+    game.events.push({ actor, x, z, y: actor.y, kind, t: game.now });
   },
   addChaos(n) {
     if (game.mode === "teacher") game.chaos = Math.min(100, game.chaos + n);
   },
-  chaosNearby(x, z, self = game.player) {
+  chaosNearby(x, z, self = game.player, y = self.y) {
     for (let i = game.events.length - 1; i >= 0; i--) {
       const e = game.events[i];
       if (game.now - e.t > 3.5) break;
-      if (e.actor !== self && dist2d(x, z, e.x, e.z) < 7) return true;
+      if (e.actor !== self && dist2d(x, z, e.x, e.z, y, e.y) < 7) return true;
     }
     return false;
   },
-  nearDesk(x, z) {
-    return W.deskTops.some((d) => dist2d(x, z, d.x, d.z) < 1.25);
+  nearDesk(x, z, y = FLOOR2) {
+    return W.deskTops.some((d) => dist2d(x, z, d.x, d.z, y, d.y) < 1.25);
   },
   playerFree() {
     const p = game.player;
@@ -138,14 +138,14 @@ const game = {
   // In teacher mode: can the player (the teacher) see this character on screen?
   playerSees(c) {
     const p = game.player;
-    const d = dist2d(p.x, p.z, c.x, c.z);
+    const d = dist2d(p.x, p.z, c.x, c.z, p.y, c.y);
     if (d > 18) return false;
     const a = Math.atan2(c.x - p.x, c.z - p.z);
     let diff = a - cam.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     if (Math.abs(diff) > 0.8 && d > 2) return false;
-    return !world.sightBlocked(p.x, p.z, c.x, c.z);
+    return !world.sightBlocked(p.x, p.z, c.x, c.z, p.y, c.y);
   },
   shove(actor, victim) {
     actor.play("shove", 0.4);
@@ -164,7 +164,7 @@ const game = {
   npcThrow(actor, victim) {
     actor.play("throw", 0.5);
     const from = handPos(actor);
-    const to = new THREE.Vector3(victim.x, 0.9, victim.z);
+    const to = new THREE.Vector3(victim.x, victim.y + 0.9, victim.z);
     const d = from.distanceTo(to);
     const t = Math.max(0.3, d / 9);
     const vel = new THREE.Vector3((to.x - from.x) / t, (to.y - from.y) / t + 4.9 * t, (to.z - from.z) / t);
@@ -172,8 +172,8 @@ const game = {
   },
   // ---- AI players (rivals.js)
   chat(who, text) { chatLine(who.name, who.color, text); if (who.ch) game.say(who.ch, text, 2); },
-  popAt(ch, text, color) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z) < 16) pop(ch.x, 1.9, ch.z, text, color); },
-  bang(ch) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z) < 9) Sound.play("bang"); },
+  popAt(ch, text, color) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z, ch.y, game.player.y) < 16) pop(ch.x, ch.y + 1.9, ch.z, text, color); },
+  bang(ch) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z, ch.y, game.player.y) < 9) Sound.play("bang"); },
   takeItem(ch, it) {
     it.available = false; it.mesh.visible = false; it.respawn = 18;
     const mesh = itemMesh(it.kind);
@@ -186,16 +186,16 @@ const game = {
     held.mesh.removeFromParent();
     ch.play("throw", 0.45);
     const from = handPos(ch);
-    from.y = Math.max(from.y, 1);
+    from.y = Math.max(from.y, ch.y + 1);
     const t = Math.max(0.25, Math.hypot(target.x - from.x, target.z - from.z) / 11.5);
     const lead = target.pose === "stand" ? t * (target.speedNow || 0) * 0.7 : 0;
     const tx = target.x + Math.sin(target.yaw) * lead + rand(-spread, spread), tz = target.z + Math.cos(target.yaw) * lead + rand(-spread, spread);
-    const vel = new THREE.Vector3((tx - from.x) / t, (1 + rand(-spread, spread) * 0.5 - from.y) / t + 4.9 * t, (tz - from.z) / t);
+    const vel = new THREE.Vector3((tx - from.x) / t, (target.y + 1 + rand(-spread, spread) * 0.5 - from.y) / t + 4.9 * t, (tz - from.z) / t);
     spawnProjectile(ch, held.kind, from, vel);
   },
   rivalCaught(r, teacherBrain) {
     r.brain.caught(teacherBrain);
-    if (dist2d(r.x, r.z, game.player.x, game.player.z) < 14) Sound.play("whistle");
+    if (dist2d(r.x, r.z, game.player.x, game.player.z, r.y, game.player.y) < 14) Sound.play("whistle");
     chatLine("", "#1d3557", `${teacherBrain.name} caught ${r.brain.name}`);
   },
   caught(p, teacherBrain) {
@@ -224,7 +224,7 @@ const game = {
   },
   throwOut(target, carrier) {
     const from = target.root.position.clone();
-    const to = new THREE.Vector3(YARD_THROW.x + rand(-4, 4), 0, YARD_THROW.z + rand(-1, 2.5));
+    const to = new THREE.Vector3(DETENTION.x + rand(-1.8, 1.8), 0, DETENTION.z + rand(-1.8, 1.4));
     target.carriedBy = null;
     target.pose = "flying";
     target.flight = { from, to, t: 0, dur: 1.0 };
@@ -265,8 +265,8 @@ function pop(x, y, z, text, color) {
   layer.appendChild(el);
   pops.push({ el, pos: new THREE.Vector3(x, y, z), t: 1.1 });
 }
-function canCameraSee(x, z) {
-  return !world.sightBlocked(camera.position.x, camera.position.z, x, z);
+function canCameraSee({ x, z, y }) {
+  return !world.sightBlocked(camera.position.x, camera.position.z, x, z, camera.position.y - 1.15, y);
 }
 const headTmp = new THREE.Vector3();
 function updateOverlays(dt) {
@@ -282,7 +282,7 @@ function updateOverlays(dt) {
     headTmp.y += (c.brain && c.brain.rival ? 0.85 : 0.55) * c.root.scale.y; // leave room for an AI player's name
     const s = project(headTmp);
     const far = camera.position.distanceTo(headTmp) > 22;
-    const show = s.visible && !far && canCameraSee(c.x, c.z);
+    const show = s.visible && !far && canCameraSee(c);
     c.bubble.el.style.display = show ? "block" : "none";
     if (show) c.bubble.el.style.left = s.x + "px";
     if (show) c.bubble.el.style.top = s.y + "px";
@@ -313,7 +313,7 @@ function updateOverlays(dt) {
     r.headPos(headTmp);
     headTmp.y += 0.34 * r.root.scale.y;
     const s = project(headTmp);
-    const show = s.visible && camera.position.distanceTo(headTmp) < 18 && canCameraSee(r.x, r.z);
+    const show = s.visible && camera.position.distanceTo(headTmp) < 18 && canCameraSee(r);
     r.tag.style.display = show ? "block" : "none";
     if (show) { r.tag.style.left = s.x + "px"; r.tag.style.top = s.y + "px"; }
   }
@@ -434,7 +434,7 @@ const cam = new FollowCamera(camera, {
   occluders: W.occluders,
   fadeables: W.fadeables,
   world,
-  roofs: W.roofs,
+  ceilingAt: W.ceilingAt,
 });
 // Mouse wheel zooms the camera in and out
 canvas.addEventListener("wheel", (e) => {
@@ -479,9 +479,10 @@ $("pause").addEventListener("click", (e) => {
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
 // ---------------------------------------------------------------- characters
-function spawnChar(look, x, z) {
+function spawnChar(look, x, z, y = 0) {
   const c = new Character(look);
   c.setPosition(x, z);
+  c.y = y;
   scene.add(c.root);
   game.chars.push(c);
   return c;
@@ -536,7 +537,9 @@ function startGame(mode) {
     if (i < 22) c.brain.sitAt(seats.pop());
     else {
       const h = pick(game.hangouts);
-      c.setPosition(h.x + rand(-1, 1), h.z + rand(-0.6, 0.6));
+      c.setPosition(h.x + (h.mat ? 0 : rand(-0.6, 0.6)), h.z + (h.mat ? 0 : rand(-0.6, 0.6)));
+      c.y = h.y;
+      if (h.mat && !c.brain.rival) { c.pose = "mat"; c.yaw = h.yaw; }
       c.brain.state = "hang";
       c.brain.timer = rand(3, 15);
     }
@@ -546,8 +549,9 @@ function startGame(mode) {
     for (const t of TEACHERS) {
       const c = spawnChar(teacherLook(t.look), 0, 0);
       c.brain = new TeacherBrain(c, game, { room: t.room, name: t.name });
-      if (t.room) c.setPosition(c.brain.boardSpot.x, c.brain.boardSpot.z);
-      else c.setPosition(-8, 2.2);
+      const spot = t.room ? c.brain.boardSpot : PATROL[3];
+      c.setPosition(spot.x, spot.z);
+      c.y = spot.y;
       game.teachers.push(c);
     }
     const p = spawnChar(randomStudentLook(), 0, 0);
@@ -560,19 +564,20 @@ function startGame(mode) {
     cam.yaw = seat.yaw;
   } else {
     const t = TEACHERS[0];
-    const p = spawnChar(teacherLook(t.look), -6, 2.2);
+    const p = spawnChar(teacherLook(t.look), PATROL[0].x, PATROL[0].z, FLOOR2);
     p.brain = { out: false };
     p.marker.visible = true;
     p.isPlayerTeacher = true;
     p.isPlayer = true;
     game.player = p;
-    cam.yaw = Math.PI;
+    cam.yaw = Math.PI; // looking across the open middle of the school
     p.yaw = Math.PI;
     // A second, computer-run teacher keeps room B in order
     const t2 = TEACHERS[1];
     const c = spawnChar(teacherLook(t2.look), 0, 0);
     c.brain = new PartnerBrain(c, game, { room: t2.room, name: t2.name });
     c.setPosition(c.brain.boardSpot.x, c.brain.boardSpot.z);
+    c.y = c.brain.boardSpot.y;
     game.teachers.push(c);
   }
   cam.pitch = 0.2;
@@ -583,7 +588,7 @@ function startGame(mode) {
     const r = pick(game.rivals).brain;
     chatLine("", "", `${game.rivals.map((x) => x.brain.name).join(", ")} (AI players) joined`);
     setTimeout(() => { if (game.running) chatLine(r.name, r.color, talkLine("start")); }, 1800);
-  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Room B and call out what I see. Three AI players are hiding.");
+  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Class 5 and call out what I see. Three AI players are hiding.");
 
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -651,6 +656,7 @@ function sitPlayer(seat) {
   p.seat = seat;
   p.x = seat.x;
   p.z = seat.z;
+  p.y = seat.y;
   p.yaw = seat.yaw;
   p.pose = "sit";
 }
@@ -699,7 +705,7 @@ function playerThrow() {
   p.yaw = Math.atan2(camDir.x, camDir.z);
   p.play("throw", 0.45);
   const from = handPos(p);
-  from.y = Math.max(from.y, 1.0);
+  from.y = Math.max(from.y, p.y + 1.0);
   const vel = camDir.clone().multiplyScalar(12.5);
   vel.y += 2.2;
   spawnProjectile(p, h.kind, from, vel);
@@ -710,6 +716,7 @@ function updateProjectiles(dt) {
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const pr = game.projectiles[i];
     pr.life -= dt;
+    const floor = () => world.surface(pr.pos.x, pr.pos.z, pr.pos.y + 0.5) + 0.06;
     if (!pr.rest) {
       pr.vel.y -= 9.8 * dt;
       pr.pos.addScaledVector(pr.vel, dt);
@@ -719,7 +726,7 @@ function updateProjectiles(dt) {
       for (const c of game.chars) {
         if (c === pr.owner || c.pose === "carried" || c.pose === "flying") continue;
         const s = c.root.scale.y;
-        const cy = (c.pose === "sit" ? 0.85 : 0.78) * s;
+        const cy = c.y + (c.pose === "sit" ? 0.85 : c.pose === "mat" ? 0.55 : 0.78) * s;
         const dx = pr.pos.x - c.x;
         const dz = pr.pos.z - c.z;
         const dy = pr.pos.y - cy;
@@ -732,24 +739,24 @@ function updateProjectiles(dt) {
         }
       }
       // Walls and floor
-      if (!pr.hit && pr.pos.y < WALL_H && world.pointInTall(pr.pos.x, pr.pos.z)) {
+      if (!pr.hit && (world.pointInTall(pr.pos.x, pr.pos.z, pr.pos.y) || pr.pos.y > W.ceilingAt(pr.pos.x, pr.pos.z, pr.pos.y - 0.3))) {
         pr.pos.addScaledVector(pr.vel, -dt);
         pr.vel.set(0, 0, 0);
         pr.rest = true;
         Sound.play("hit");
       }
-      if (pr.pos.y < 0.06) {
-        pr.pos.y = 0.06;
+      if (pr.pos.y < floor()) {
+        pr.pos.y = floor();
         pr.rest = true;
         pr.life = Math.min(pr.life, 1.5);
       }
-    } else if (pr.hit && pr.pos.y > 0.06) {
+    } else if (pr.hit && pr.pos.y > floor()) {
       pr.vel.y -= 9.8 * dt;
       pr.pos.addScaledVector(pr.vel, dt);
-      if (pr.pos.y < 0.06) { pr.pos.y = 0.06; pr.life = Math.min(pr.life, 1.5); }
-    } else if (pr.pos.y > 0.06) {
+      if (pr.pos.y < floor()) { pr.pos.y = floor(); pr.life = Math.min(pr.life, 1.5); }
+    } else if (pr.pos.y > floor()) {
       pr.vel.y -= 9.8 * dt;
-      pr.pos.y = Math.max(0.06, pr.pos.y + pr.vel.y * dt);
+      pr.pos.y = Math.max(floor(), pr.pos.y + pr.vel.y * dt);
     }
     pr.mesh.position.copy(pr.pos);
     if (pr.life <= 0) {
@@ -769,7 +776,7 @@ function onProjectileHit(pr, c) {
     else game.say(c, "Hey!", 1);
     if (owner === game.player && game.mode === "student") {
       game.stats.teacherHits++;
-      addScore(150, c.x, 2.2, c.z, "TEACHER!");
+      addScore(150, c.x, c.y + 2.2, c.z, "TEACHER!");
       Sound.play("ooh");
     }
     if (owner.brain && owner.brain.troublemaker) game.addChaos(8);
@@ -784,7 +791,7 @@ function onProjectileHit(pr, c) {
   game.noise(owner, c.x, c.z, 0.7);
   if (owner === game.player && game.mode === "student") {
     game.stats.hits++;
-    addScore(50, c.x, 1.8, c.z);
+    addScore(50, c.x, c.y + 1.8, c.z);
   }
   if (owner.brain && owner.brain.troublemaker) game.addChaos(5);
   if (Math.random() < 0.5) Sound.play("laugh");
@@ -798,7 +805,7 @@ function nearestFreeSeat(p) {
   let bd = 1.0;
   for (const s of game.seats) {
     if (s.occupant || s.reserved) continue;
-    const d = Math.min(dist2d(p.x, p.z, s.x, s.z), dist2d(p.x, p.z, s.ax, s.az));
+    const d = Math.min(dist2d(p.x, p.z, s.x, s.z, p.y, s.y), dist2d(p.x, p.z, s.ax, s.az, p.y, s.y));
     if (d < bd) { bd = d; best = s; }
   }
   return best;
@@ -808,7 +815,7 @@ function nearestItem(p) {
   let bd = 1.4;
   for (const it of items) {
     if (!it.available) continue;
-    const d = dist2d(p.x, p.z, it.x, it.z);
+    const d = dist2d(p.x, p.z, it.x, it.z, p.y, it.y);
     if (d < bd) { bd = d; best = it; }
   }
   return best;
@@ -819,7 +826,7 @@ function studentInFront(p, range) {
   let bs = Infinity;
   for (const s of game.students) {
     if (s.brain.out || s.brain.detention || s.pose === "carried" || s.pose === "flying") continue;
-    const d = dist2d(p.x, p.z, s.x, s.z);
+    const d = dist2d(p.x, p.z, s.x, s.z, p.y, s.y);
     if (d > range) continue;
     const a = Math.atan2(s.x - p.x, s.z - p.z);
     let diff = a - p.yaw;
@@ -877,6 +884,7 @@ function updatePlayer(dt) {
       p.x += (mx * speed * dt) / steps;
       p.z += (mz * speed * dt) / steps;
       world.resolve(p, p.radius * 0.85);
+      p.y = world.surface(p.x, p.z, p.y);
     }
   }
 
@@ -898,8 +906,8 @@ function makeNoise(p, dt) {
   let crowd = 0;
   const near = [];
   for (const s of game.students) {
-    if (s.brain.detention || ["carried", "flying", "dazed"].includes(s.pose) || dist2d(s.x, s.z, p.x, p.z) > 9) continue;
-    const muffled = world.sightBlocked(s.x, s.z, p.x, p.z);
+    if (s.brain.detention || ["carried", "flying", "dazed"].includes(s.pose) || dist2d(s.x, s.z, p.x, p.z, s.y, p.y) > 9) continue;
+    const muffled = world.sightBlocked(s.x, s.z, p.x, p.z, s.y, p.y);
     crowd += muffled ? 0.5 : 1;
     if (!muffled) near.push(s);
   }
@@ -920,19 +928,20 @@ function escapeCarry(p) {
   const t = p.carriedBy;
   const from = p.root.position.clone();
   // Land behind the teacher, where they have just walked, so never inside a wall
-  const spot = { x: t.x - Math.sin(t.yaw) * 0.9, z: t.z - Math.cos(t.yaw) * 0.9 };
+  const spot = { x: t.x - Math.sin(t.yaw) * 0.9, z: t.z - Math.cos(t.yaw) * 0.9, y: t.y };
   world.resolve(spot, p.radius);
-  if (world.sightBlocked(t.x, t.z, spot.x, spot.z)) { spot.x = t.x; spot.z = t.z; }
+  spot.y = world.surface(spot.x, spot.z, t.y);
+  if (Math.abs(spot.y - t.y) > 1 || world.sightBlocked(t.x, t.z, spot.x, spot.z, t.y, spot.y)) { spot.x = t.x; spot.z = t.z; spot.y = t.y; }
   p.carriedBy = null;
   p.action = null;
   p.pose = "flying";
-  p.flight = { from, to: new THREE.Vector3(spot.x, 0, spot.z), t: 0, dur: 0.4, dropped: true };
+  p.flight = { from, to: new THREE.Vector3(spot.x, spot.y, spot.z), t: 0, dur: 0.4, dropped: true };
   game.playerCaughtBy = null;
   game.escape = 0;
   game.escapes++;
   game.graceUntil = game.now + 4;
   t.brain.dropTarget();
-  addScore(ESCAPE_POINTS, t.x, 2.4, t.z, "ESCAPED!");
+  addScore(ESCAPE_POINTS, t.x, t.y + 2.4, t.z, "ESCAPED!");
   Sound.play("ooh");
   Sound.play("win");
   banner("DROPPED!", "The class saved you. Blend in, quick!", 2.2);
@@ -970,13 +979,13 @@ function studentActions(p, dt, drumming) {
       game.shove(p, v);
       game.stats.shoves++;
       p.actingUntil = game.now + 0.9;
-      addScore(30, v.x, 1.6, v.z);
+      addScore(30, v.x, v.y + 1.6, v.z);
     }
   }
   if (!hint && p.pose === "stand" && studentInFront(p, 1.4)) hint = "Q: shove";
 
   // Hold R: drum on the desk (or bang the wall if no desk is handy)
-  const canDrum = p.pose === "sit" || game.nearDesk(p.x, p.z);
+  const canDrum = p.pose === "sit" || game.nearDesk(p.x, p.z, p.y);
   if (drumming && canDrum) {
     if (p.acting !== "drum") p.play("drum", 0);
     p.actingUntil = game.now + 0.35;
@@ -992,10 +1001,10 @@ function studentActions(p, dt, drumming) {
     if (drumEventT <= 0) {
       drumEventT = 1.6;
       game.chaosEvent(p, p.x, p.z, "noise");
-      addScore(15, p.x, 1.7, p.z, "drum");
+      addScore(15, p.x, p.y + 1.7, p.z, "drum");
       // Nearby classmates sometimes join in, which helps you hide
       for (const s of game.students) {
-        if (s.pose === "sit" && dist2d(s.x, s.z, p.x, p.z) < 4 && Math.random() < 0.25) s.play("drum", rand(1.5, 3));
+        if (s.pose === "sit" && dist2d(s.x, s.z, p.x, p.z, s.y, p.y) < 4 && Math.random() < 0.25) s.play("drum", rand(1.5, 3));
       }
     }
   } else if (p.acting === "drum") {
@@ -1011,8 +1020,8 @@ function teacherActions(p, dt) {
   game.shoutCd = Math.max(0, game.shoutCd - dt);
   const carrying = game.playerCarrying;
   if (carrying) {
-    if (zoneOf(p.x, p.z) === "yard" && p.z > 5.2) {
-      hint = "E: throw them out!";
+    if (zoneOf(p.x, p.z, p.y) === "cafeteria" && Math.hypot(p.x - DETENTION.x, p.z - DETENTION.z) < 7) {
+      hint = "E: put them in detention!";
       if (pressed.has("KeyE")) {
         p.play("throw", 0.5);
         p.action = null;
@@ -1022,13 +1031,13 @@ function teacherActions(p, dt) {
         game.caughtCount++;
         game.chaos = Math.max(0, game.chaos - 15);
         Sound.play("win");
-        banner("OUT!", `${carrying.brain.name} is ${game.caughtCount} of ${TROUBLEMAKERS}`, 2);
+        banner("DETENTION!", `${carrying.brain.name} is ${game.caughtCount} of ${TROUBLEMAKERS}`, 2);
         chatLine(carrying.brain.name, carrying.brain.color, talkLine("out"));
         if (game.caughtCount >= TROUBLEMAKERS) {
           setTimeout(() => endGame("Order restored!", "You found every troublemaker. Excellent supervision."), 1500);
         }
       }
-    } else hint = "Carry them out to the yard";
+    } else hint = "Carry them down to detention in the cafeteria";
     if (p.acting !== "carry") p.play("carry", 0);
     return hint;
   }
@@ -1039,7 +1048,7 @@ function teacherActions(p, dt) {
       if (s.brain.troublemaker) {
         game.pickUp({ ch: p }, s);
         game.playerCarrying = s;
-        game.say(p, "Got you! Outside!", 1.5);
+        game.say(p, "Got you! Detention!", 1.5);
         s.brain.drumT = 0;
       } else {
         game.say(s, pick(LINES.innocent), 1.8);
@@ -1059,7 +1068,7 @@ function teacherActions(p, dt) {
     p.play("point", 0.8);
     Sound.play("whistle");
     for (const st of game.students) {
-      if (dist2d(st.x, st.z, p.x, p.z) < 12 && !world.sightBlocked(st.x, st.z, p.x, p.z)) {
+      if (dist2d(st.x, st.z, p.x, p.z, st.y, p.y) < 12 && !world.sightBlocked(st.x, st.z, p.x, p.z, st.y, p.y)) {
         st.action = null;
         if (st.brain.drumT) st.brain.drumT = 0.01;
         st.brain.chaosTimer += 4;
@@ -1079,9 +1088,10 @@ function updateCarried(c, dt) {
     c.root.rotation.order = "YXZ";
     c.root.rotation.set(-Math.PI / 2, t.yaw + Math.PI / 2, 0);
     liftTmp.set(0, 0.7 * c.root.scale.y, 0).applyEuler(c.root.rotation);
-    c.root.position.set(t.x - liftTmp.x, top - liftTmp.y + Math.sin(game.now * 9) * 0.03, t.z - liftTmp.z);
+    c.root.position.set(t.x - liftTmp.x, t.y + top - liftTmp.y + Math.sin(game.now * 9) * 0.03, t.z - liftTmp.z);
     c.x = t.x;
     c.z = t.z;
+    c.y = t.y;
   } else if (c.pose === "flying") {
     const f = c.flight;
     f.t += dt;
@@ -1112,7 +1122,7 @@ function updateCarried(c, dt) {
       c.root.rotation.order = "XYZ";
       c.x = f.to.x;
       c.z = f.to.z;
-      c.y = 0;
+      c.y = f.to.y;
       c.yaw = Math.PI;
       c.pose = "dazed";
       c.dazedT = 2.4;
@@ -1120,7 +1130,7 @@ function updateCarried(c, dt) {
       Sound.play("thud");
       game.chaosEvent(c, c.x, c.z, "landed");
       if (Math.random() < 0.7) Sound.play("laugh");
-      if (c.brain && c.brain.rival && c.brain.landed()) chatLine("", "", `${c.brain.name} was sent home`);
+      if (c.brain && c.brain.rival && c.brain.landed()) chatLine("", "", `${c.brain.name} has detention for the rest of the lesson`);
       if (c === game.player) {
         game.strikes++;
         game.playerCaughtBy = null;
@@ -1128,7 +1138,7 @@ function updateCarried(c, dt) {
         if (game.strikes >= MAX_STRIKES) {
           setTimeout(() => endGame("Sent home!", `Caught ${MAX_STRIKES} times. Your parents have been called. Rank: ${studentRank(game.score)}`), 1200);
         } else {
-          banner(`Strike ${game.strikes}`, "Sneak back in and keep it subtle", 2.4);
+          banner(`Strike ${game.strikes}`, "Sneak back up to class and keep it subtle", 2.4);
         }
       }
     }
@@ -1136,17 +1146,13 @@ function updateCarried(c, dt) {
     c.dazedT -= dt;
     if (c.dazedT <= 0) {
       c.pose = "stand";
-      if (c.brain && c.brain.gone && !c.brain.detention) { // an AI player with three strikes waits at the gate
-        c.brain.state = "walking"; c.path = world.path(c.x, c.z, -14 + game.rivals.indexOf(c) * 1.2, 19.5); c.brain.detention = true;
-      }
-      if (c.brain && c.brain.troublemaker && c.brain.out) {
-        // Troublemakers wait by the gate for the rest of the lesson
-        c.brain.state = "walking";
-        c.path = world.path(c.x, c.z, -14 + game.caughtCount * 1.2, 19.5);
-        c.brain.then = () => { c.brain.state = "detention"; c.yaw = Math.PI; };
-        c.brain.out = false;
-        c.brain.troublemaker = false;
+      // Out of the game: they sit on the detention mat for the rest of the lesson
+      const caught = c.brain && c.brain.troublemaker && c.brain.out;
+      if (caught || (c.brain && c.brain.gone && !c.brain.detention)) {
+        c.brain.state = "detention";
         c.brain.detention = true;
+        c.pose = "mat";
+        if (caught) { c.brain.out = false; c.brain.troublemaker = false; }
       }
     }
   }
@@ -1161,12 +1167,24 @@ function updateCamera(dt) {
     focus.copy(p.root.position);
     focus.y += 0.4;
   } else {
-    focus.set(p.x, (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
+    focus.set(p.x, p.y + (p.pose === "sit" ? 1.25 : 1.35) * s + (p.pose === "dazed" ? -0.3 : 0), p.z);
   }
   if (pressed.has("KeyC")) cam.shoulderPref *= -1;
-  const indoors = zoneOf(p.x, p.z) !== "yard";
+  const indoors = zoneOf(p.x, p.z, p.y) !== "yard" && zoneOf(p.x, p.z, p.y) !== "cafeteria";
+  sunlight.follow(p.x, p.z);
   cam.update(dt, focus, { indoors, chars: game.chars, self: p });
   updateDetail(game.chars, camera.position);
+  hideUnseen(game.chars);
+}
+// People inside a class nobody can look into aren't drawn either
+function hideUnseen(chars) {
+  const seen = W.cull(camera.position);
+  for (const c of chars) {
+    const z = zoneOf(c.x, c.z, c.y);
+    const show = c === game.player || seen[z] !== false;
+    if (show && c.unseen) { c.root.visible = true; c.unseen = false; }
+    else if (!show) { c.root.visible = false; c.unseen = true; }
+  }
 }
 
 // ---------------------------------------------------------------- main loop
@@ -1177,7 +1195,7 @@ function separate() {
     if (a.pose !== "stand") continue;
     for (let j = i + 1; j < cs.length; j++) {
       const b = cs[j];
-      if (b.pose !== "stand") continue;
+      if (b.pose !== "stand" || Math.abs(a.y - b.y) > 1) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const min = (a.radius + b.radius) * 0.85;
@@ -1210,15 +1228,12 @@ function update(dt) {
 
   updatePlayer(dt);
   for (const c of game.students) {
-    if (c.brain.detention) {
-      if (c.brain.state === "walking") {
-        if (c.followPath(dt, 1.3, world)) { c.brain.state = "detention"; c.yaw = Math.PI; }
-      }
-    } else c.brain.update(dt);
+    if (!c.brain.detention) c.brain.update(dt);
   }
   for (const t of game.teachers) t.brain.update(dt);
   separate();
   for (const c of game.chars) {
+    if (c.pose === "stand") c.y = world.surface(c.x, c.z, c.y);
     updateCarried(c, dt);
     c.update(dt);
   }
@@ -1278,9 +1293,10 @@ function frame(now) {
   } else if (!game.running && !game.player) {
     // Menu: a slow fly-around of the school
     const t = now / 1000;
-    camera.position.set(Math.sin(t * 0.08) * 16, 9, 14 + Math.cos(t * 0.08) * 6);
-    camera.lookAt(0, 1, -2);
+    camera.position.set(Math.sin(t * 0.08) * 22, 15 + Math.sin(t * 0.11) * 3, 44 + Math.cos(t * 0.08) * 5);
+    camera.lookAt(0, 3.5, 4);
     updateDetail(menuChars, camera.position);
+    W.cull(camera.position);
     for (const f of W.fans) f.rotation.y += dt * 9;
   }
   if (pressed.has("KeyM")) Sound.toggleMute();
@@ -1294,16 +1310,16 @@ function frame(now) {
 // A crowd on the menu screen so the school looks alive behind the title
 const menuChars = [];
 (function menuCrowd() {
-  const seats = [...game.seats].sort(() => Math.random() - 0.5);
+  const seats = W.mats;
   for (let i = 0; i < 16; i++) {
     const c = new Character(randomStudentLook());
-    const s = seats[i];
-    c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.pose = "sit";
+    const s = seats[i * 2];
+    c.x = s.x; c.z = s.z; c.y = s.y; c.yaw = s.yaw; c.pose = s.mat ? "mat" : "sit";
     c.update(0);
     scene.add(c.root);
     menuChars.push(c);
   }
-  for (const [x, z, yaw] of [[-2, 2, 0.6], [-1.2, 2.6, -2.4], [5, 7, 3], [6, 6.4, -0.4]]) {
+  for (const [x, z, yaw] of [[-2, 38, 0.6], [-1.2, 38.6, -2.4], [7, 37, 3], [8, 36.4, -0.4], [-22, 34, 0.5], [-20, 35, -0.6], [1, 25, 0.1]]) {
     const c = new Character(randomStudentLook());
     c.x = x; c.z = z; c.yaw = yaw;
     c.update(0);
@@ -1342,8 +1358,8 @@ window.__camCheck = () => {
   const len = dir.length();
   const r = new THREE.Raycaster(p.clone(), dir.normalize(), 0, Math.max(0, len - 0.05));
   const hits = r.intersectObjects(W.occluders, false);
-  const inside = world.boxes.some((b) => (b.h || 0) > p.y && p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ);
-  const ceil = cam.ceilingAt(p.x, p.z);
+  const inside = world.boxes.some((b) => p.y > b.y0 && p.y < b.y1 && world.inBox(p.x, p.z, b));
+  const ceil = cam.ceilingAt(p.x, p.z, Math.min(p.y, focus.y));
   return { blocked: hits.length > 0, inside, aboveCeiling: p.y > ceil, dist: +len.toFixed(2), y: +p.y.toFixed(2) };
 };
 // Hooks for touch.js (on-screen controls)

@@ -102,16 +102,22 @@ export class PropBatch {
     this.spots = new Map();
   }
 
-  place(name, x, y, z, { yaw = 0, scale = 1, color = null, opts = {} } = {}) {
-    if (!this.spots.has(name)) this.spots.set(name, { opts, list: [] });
-    this.spots.get(name).list.push({ x, y, z, yaw, scale, color });
+  // Copies are drawn together only if they share a `group` (so a room can be hidden as one) and a quarter of the
+  // school (so what is behind the camera can be skipped).
+  place(name, x, y, z, { yaw = 0, scale = 1, color = null, opts = {}, group = "core" } = {}) {
+    const around = Math.hypot(x, z) < 1 ? yaw : Math.atan2(x, z);
+    const quarter = Math.floor((((around / Math.PI) * 2) % 4 + 4.5) % 4);
+    const key = `${name}|${group}|${group === "core" || group === "yard" ? quarter : ""}`;
+    if (!this.spots.has(key)) this.spots.set(key, { name, group, opts, list: [] });
+    this.spots.get(key).list.push({ x, y, z, yaw, scale, color });
   }
 
   // tinted: the material name that takes each placement's own colour
-  addTo(scene, tinted = {}) {
+  // groups: name -> THREE.Group to put that group's pieces in
+  addTo(groups, tinted = {}) {
     const o = new THREE.Object3D();
     const c = new THREE.Color();
-    for (const [name, { opts, list }] of this.spots) {
+    for (const { name, group, opts, list } of this.spots.values()) {
       for (const { geometry, material } of propParts(name)) {
         const tint = tinted[name] === material.name;
         let mat = material;
@@ -127,7 +133,8 @@ export class PropBatch {
         });
         m.castShadow = opts.cast !== false;
         m.receiveShadow = true;
-        scene.add(m);
+        m.name = name;
+        groups[group].add(m);
       }
     }
   }
@@ -137,7 +144,7 @@ export class PropBatch {
 // Untextured parts of one character are merged into two meshes (matt and glossy) that carry their colours
 // per vertex, so a class of thirty-five students stays cheap to draw.
 const GLOSSY = new Set(["Black", "Iris", "Shoe", "Gold", "Accent"]);
-const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const shared = {
   matt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
   glossy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }),
