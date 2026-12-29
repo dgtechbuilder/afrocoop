@@ -70,7 +70,7 @@ export function waxPrint(bg, a, b) {
   return toTexture(c, 2, 2);
 }
 
-// Polished red-oxide concrete floor, common in older schools.
+// Matte red-oxide concrete floor, common in older schools.
 export function redFloor() {
   const [c, g] = canvas(256, 256);
   g.fillStyle = "#a8432f";

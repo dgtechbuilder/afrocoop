@@ -1,4 +1,4 @@
-// Lays out the school: a ring of five classes on the first floor, an open cafeteria in the middle of the ground floor,
+// Lays out the school: a ring of four classes on the first floor, an open cafeteria in the middle of the ground floor,
 // one ramp and one stair between them, and a round compound with fields, parking and an assembly area.
 // The pieces are modelled in Blender (art/blender/circle.py and school.py); this file turns copies of them into
 // place and adds collision, signs, lights and navigation.
@@ -25,13 +25,13 @@ const D = Math.PI / 180;
 const hw = (r) => r * Math.tan(5 * D);
 const loc = (deg, u, r) => { const a = deg * D; return { x: r * Math.sin(a) + u * Math.cos(a), z: r * Math.cos(a) - u * Math.sin(a) }; };
 
-// The five classes. Only the ones with a `room` are open; the others are locked.
+// The four classes. Only the ones with a `room` are open; the others are locked. `no` is the class number, which also
+// sets how tall its students are.
 export const CLASSES = [
-  { at: -55, name: "CLASS 4", tree: "BAOBAB", teacher: "Mr. Mensah", room: "A", door: 1 },
-  { at: 55, name: "CLASS 5", tree: "ACACIA", teacher: "Mrs. Wanjiru", room: "B", door: -1 },
-  { at: 105, name: "CLASS 6", tree: "MANGO", teacher: "Mr. Okafor", door: -1 },
-  { at: 175, name: "CLASS 7", tree: "MARULA", teacher: "Ms. Achieng", door: -1 },
-  { at: -105, name: "CLASS 8", tree: "MVULE", teacher: "Mrs. Dlamini", door: 1 },
+  { no: 9, at: -55, name: "CLASS 9", tree: "BAOBAB", teacher: "Mr. Mensah", room: "A", door: 1 },
+  { no: 6, at: 55, name: "CLASS 6", tree: "ACACIA", teacher: "Mrs. Wanjiru", room: "B", door: -1 },
+  { no: 7, at: 105, name: "CLASS 7", tree: "MANGO", teacher: "Mr. Okafor", door: -1 },
+  { no: 8, at: -105, name: "CLASS 8", tree: "MVULE", teacher: "Mrs. Dlamini", door: 1 },
 ];
 export const classSign = (c) => TX.label([c.name, c.tree], { h: 160 });
 export const teacherPlate = (c) => TX.label([c.teacher], { h: 128, bg: "#fff6e4", fg: "#5b3418", accent: "#a8472a", size: 62 });
@@ -41,7 +41,7 @@ export const ROOMS = {};
 for (const c of CLASSES) {
   if (!c.room) continue;
   ROOMS[c.room] = {
-    at: c.at, board: { ...loc(c.at, 0.9, 16), y: FLOOR2 }, boardYaw: c.at * D + Math.PI,
+    no: c.no, at: c.at, board: { ...loc(c.at, 0.9, 16), y: FLOOR2 }, boardYaw: c.at * D + Math.PI,
     peek: { ...loc(c.at + c.door * 20, 0, 12), y: FLOOR2 }, peekYaw: (c.at + c.door * 20) * D,
     stroll: [[-6.2, 18.6], [6.2, 18.6], [-6.6, 20], [6.6, 20], [-2.6, 20], [2.6, 20], [0, 22], [-6, 25.2], [6, 25.2], [0, 25.2]].map(([u, r]) => ({ ...loc(c.at, u, r), y: FLOOR2 })),
   };
@@ -196,8 +196,8 @@ export function buildWorld(scene) {
     if (c.room) for (let k = -2; k <= 2; k++) openBays.add((c.at + k * 10 + 360) % 360);
     doorBays.set((c.at + c.door * 20 + 360) % 360, c);
   }
-  // The staff room and the library fill the gaps between classes
-  const EXTRA = new Map([[135, "STAFF ROOM"], [215, "LIBRARY"]]);
+  // The staff room, the science lab and the library (all locked) fill the gaps between classes
+  const EXTRA = new Map([[135, "STAFF ROOM"], [155, "SCIENCE LAB"], [215, "LIBRARY"]]);
   for (let deg = 5; deg < 360; deg += 10) {
     const front = deg < 30 || deg > 330;
     bay("gallery", deg);
@@ -309,7 +309,7 @@ export function buildWorld(scene) {
         for (const du of [-0.34, 0.34]) {
           const s = spot(u + du, r + 0.62), step = spot(u + du, r + 1.35);
           // ax/az: the spot in the gap behind the bench where you step in to sit
-          seats.push({ x: s.x, z: s.z, y: FLOOR2, ax: step.x, az: step.z, yaw: a + Math.PI, room, occupant: null });
+          seats.push({ x: s.x, z: s.z, y: FLOOR2, ax: step.x, az: step.z, yaw: a + Math.PI, room, no: c.no, occupant: null });
           if (Math.random() < 0.7) {
             const b = spot(u + du * 0.9, r + (Math.random() - 0.5) * 0.1);
             place("book", b.x, FLOOR2 + 0.772, b.z, { yaw: toBoard + Math.PI + (Math.random() - 0.5) * 0.4, color: exerciseColors[Math.floor(Math.random() * 5)], opts: INDOORS });

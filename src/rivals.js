@@ -136,7 +136,7 @@ export class RivalBrain extends StudentBrain {
   sitDown(drum) {
     const ch = this.ch, g = this.game;
     if (ch.pose === "sit") { this.state = "seated"; this.timer = rand(3, 8); this.wantDrum = drum; return; }
-    const free = g.seats.filter((s) => !s.occupant && !s.reserved).sort((a, b) => dist2d(ch.x, ch.z, a.ax, a.az, ch.y, a.y) - dist2d(ch.x, ch.z, b.ax, b.az, ch.y, b.y)).slice(0, 4);
+    const free = g.freeSeats(ch).sort((a, b) => dist2d(ch.x, ch.z, a.ax, a.az, ch.y, a.y) - dist2d(ch.x, ch.z, b.ax, b.az, ch.y, b.y)).slice(0, 4);
     if (!free.length) { this.state = "hang"; this.timer = rand(2, 4); return; }
     const s = pick(free); s.reserved = ch; this.wantDrum = drum;
     this.go(s.ax, s.az, () => { if (!s.occupant) this.settleInto(s); else { s.reserved = null; this.chooseNext(); } }, s.y);
@@ -377,7 +377,7 @@ export class PartnerBrain extends TeacherBrain {
     if (!who.brain.troublemaker || who.pose === "carried") return;
     if (Math.random() > 0.75) who = g.students.find((s) => s !== who && dist2d(s.x, s.z, who.x, who.z, s.y, who.y) < 3.5) || who;
     this.ch.play("point", 0.8);
-    g.chat(this, pick(["Check that one, I think", "There! Did you see?", "Class 5. I'm nearly sure", "That one looks guilty to me"]));
+    g.chat(this, pick(["Check that one, I think", "There! Did you see?", "Class 6. I'm nearly sure", "That one looks guilty to me"]));
     g.popAt(who, "👀 this one?", "#1e8449");
   }
 }
