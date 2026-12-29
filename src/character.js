@@ -229,8 +229,10 @@ export class Character {
   update(dt) {
     const sp = this.speedNow;
     const moving = sp > 0.1 && this.pose === "stand";
-    const running = sp > 2.2;
-    this.phase += dt * (running ? 13 : 8.5) * (moving ? 1 : 0);
+    // The player walks faster than other characters run, so speed alone can't pick their stride
+    const running = this.isPlayer ? !!this.running : sp > 2.2;
+    const cadence = (running ? 13 : 8.5) * (this.isPlayer ? 1.4 : 1);
+    this.phase += dt * cadence * (moving ? 1 : 0);
     const amp = moving ? (running ? 1.0 : 0.6) : 0;
     const swing = Math.sin(this.phase) * amp;
 
