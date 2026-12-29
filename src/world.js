@@ -78,8 +78,9 @@ export function buildWorld(scene) {
   }
 
   // ---------------------------------------------------------------- ground
+  // Lambert has no highlights at all: the classroom lights hang near the ceiling and would show up as white patches
   const floorTex = TX.redFloor();
-  const floor = add(new THREE.PlaneGeometry(2 * END + 0.6, 4.4 - BACK), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35, metalness: 0.05 }), 0, 0.01, (4.0 + BACK) / 2, { cast: false });
+  const floor = add(new THREE.PlaneGeometry(2 * END + 0.6, 4.4 - BACK), new THREE.MeshLambertMaterial({ map: floorTex }), 0, 0.01, (4.0 + BACK) / 2, { cast: false });
   floor.rotation.x = -Math.PI / 2;
   const yard = add(new THREE.PlaneGeometry(80, 60), new THREE.MeshStandardMaterial({ map: TX.dirt(), roughness: 1 }), 0, 0, 10, { cast: false });
   yard.rotation.x = -Math.PI / 2;

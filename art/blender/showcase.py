@@ -53,7 +53,7 @@ def put(name, x, y, z, yaw=0.0, scale=1.0, color=None):
 
 def plane(name, w, h, x, y, z, yaw, image, tile=None, flat=False):
     bm = bmesh_quad(w, h, tile)
-    m = material(name, image=tex(image), rough=0.45 if image == "floor" else 0.9, double=True)
+    m = material(name, image=tex(image), rough=1.0 if image == "floor" else 0.9, double=True)
     o = obj_from_bm(name, bm, m, False, school)
     o.location = P(x, y, z)
     o.rotation_euler = (0 if flat else math.pi / 2, 0, yaw)
