@@ -8,6 +8,7 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const EYE = 1.15; // eyes above the floor
 const LEVELS_APART = 1.7;
+export const CLEAR = 0.36; // routes keep this far from walls: a little more than a teacher's body (0.32)
 
 // Distance on the plan. People on different floors count as far apart, even one above the other.
 export function dist2d(ax, az, bx, bz, ay = 0, by = 0) {
@@ -127,7 +128,8 @@ export class World2D {
     this.nodes.push({ x, z, y, edges: [] });
   }
 
-  buildGraph(pad = 0.32) {
+  buildGraph(pad = CLEAR) {
+    pad = Math.max(pad, CLEAR);
     const n = this.nodes;
     for (let i = 0; i < n.length; i++) {
       for (let j = i + 1; j < n.length; j++) {
@@ -139,27 +141,74 @@ export class World2D {
         }
       }
     }
+    // Forget spots cut off from the rest (behind a desk, say), so no route starts or ends in a dead end
+    const part = new Array(n.length).fill(-1), size = [];
+    for (let i = 0; i < n.length; i++) {
+      if (part[i] >= 0) continue;
+      const todo = [i], id = size.length;
+      part[i] = id; size.push(0);
+      while (todo.length) { size[id]++; for (const e of n[todo.pop()].edges) if (part[e.i] < 0) { part[e.i] = id; todo.push(e.i); } }
+    }
+    const main = size.indexOf(Math.max(...size)), index = new Map();
+    this.nodes = n.filter((q, i) => part[i] === main && index.set(i, index.size));
+    for (const q of this.nodes) for (const e of q.edges) e.i = index.get(e.i);
   }
 
-  // Returns a list of [x,z] points to walk through, ending at the goal.
-  path(ax, az, bx, bz, ay = 0, by = 0, pad = 0.3) {
-    if (!this.walkBlocked(ax, az, bx, bz, pad, ay, by)) return [[bx, bz]];
-    const n = this.nodes;
-    const near = (x, z, y) => {
-      const vis = [];
-      let best = -1;
-      let bd = Infinity;
-      for (let i = 0; i < n.length; i++) {
-        const d = Math.hypot(x - n[i].x, z - n[i].z);
-        const same = Math.abs(n[i].y - y) < LEVELS_APART + 0.2;
-        if (same && d < bd) { bd = d; best = i; }
-        if (d < 19 && !this.walkBlocked(x, z, n[i].x, n[i].z, pad * 0.6, y, n[i].y)) vis.push({ i, d });
+  // The nearest spot to (x, z) where someone can stand without touching a wall, a railing or furniture.
+  freeSpot(x, z, y = 0, r = CLEAR) {
+    const p = { x, z, y };
+    const clear = () => !this.walkBlocked(p.x, p.z, p.x, p.z, r - 0.02, y, y);
+    for (let i = 0; i < 6 && !clear(); i++) this.resolve(p, r);
+    // Wedged between two things: look around in growing circles
+    for (let d = 0.3; d < 3 && !clear(); d += 0.3) {
+      for (let a = 0; a < 12; a++) {
+        p.x = x + Math.sin(a * Math.PI / 6) * d;
+        p.z = z + Math.cos(a * Math.PI / 6) * d;
+        if (clear()) break;
       }
-      return vis.length ? vis : best < 0 ? [] : [{ i: best, d: bd }];
+    }
+    return p;
+  }
+
+  // Move something by (dx, dz) in short steps, so even a hard shove can't put it through a wall.
+  slide(pos, dx, dz, r) {
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.12));
+    for (let i = 0; i < n; i++) {
+      pos.x += dx / n;
+      pos.z += dz / n;
+      this.resolve(pos, r);
+    }
+  }
+
+  // Returns a list of [x,z,y] points to walk through. The last one is the goal, moved to the nearest spot a body fits.
+  // If there is no way there, the route ends at the closest point that can be reached.
+  path(ax, az, bx, bz, ay = 0, by = ay, pad = CLEAR) {
+    const from = this.freeSpot(ax, az, ay, pad), goal = this.freeSpot(bx, bz, by, pad);
+    const last = [goal.x, goal.z, by];
+    if (!this.walkBlocked(from.x, from.z, goal.x, goal.z, pad - 0.02, ay, by)) return [last];
+    const n = this.nodes;
+    const near = (p, y) => {
+      for (const room of [pad - 0.02, pad * 0.6]) {
+        const vis = [];
+        for (let i = 0; i < n.length; i++) {
+          const d = Math.hypot(p.x - n[i].x, p.z - n[i].z);
+          if (d < 19 && !this.walkBlocked(p.x, p.z, n[i].x, n[i].z, room, y, n[i].y)) vis.push({ i, d });
+        }
+        if (vis.length) return vis;
+      }
+      return [];
     };
-    const starts = near(ax, az, ay);
-    const ends = near(bx, bz, by);
-    const endCost = new Map(ends.map((e) => [e.i, e.d]));
+    const closest = (p, y, ok) => {
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < n.length; i++) {
+        const d = dist2d(p.x, p.z, n[i].x, n[i].z, y, n[i].y);
+        if (d < bd && ok(i)) { bd = d; best = i; }
+      }
+      return best;
+    };
+    let starts = near(from, ay);
+    if (!starts.length) starts = [{ i: closest(from, ay, () => true), d: 0 }];
+    const endCost = new Map(near(goal, by).map((e) => [e.i, e.d]));
     // Dijkstra over the small graph
     const dist = new Array(n.length).fill(Infinity);
     const prev = new Array(n.length).fill(-1);
@@ -184,10 +233,9 @@ export class World2D {
         if (nd < dist[e.i]) { dist[e.i] = nd; prev[e.i] = u; }
       }
     }
-    if (bestEnd < 0) return [[bx, bz]];
-    const pts = [];
-    for (let u = bestEnd; u >= 0; u = prev[u]) pts.unshift([n[u].x, n[u].z]);
-    pts.push([bx, bz]);
+    const pts = bestEnd < 0 ? [] : [last];
+    if (bestEnd < 0) bestEnd = closest(goal, by, (i) => done[i]);
+    for (let u = bestEnd; u >= 0; u = prev[u]) pts.unshift([n[u].x, n[u].z, n[u].y]);
     return pts;
   }
 }

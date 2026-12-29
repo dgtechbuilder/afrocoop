@@ -40,8 +40,6 @@ export class StudentBrain {
     this.speed = ch.walkSpeed;
     this.excitedUntil = 0;
     this.lastEvent = game.events.length;
-    this.stuckT = 0;
-    this.lastPos = [ch.x, ch.z];
     this.chaosTimer = rand(8, 14);
     this.drumT = 0;
     this.out = false;
@@ -79,12 +77,10 @@ export class StudentBrain {
   // y: the floor height of the goal, when it may be on the other floor
   goTo(x, z, then, speed = this.ch.walkSpeed, y = this.ch.y) {
     this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z, this.ch.y, y);
-    this.goalY = y;
     if (this.ch.pose === "mat") this.ch.pose = "stand";
     this.state = "walking";
     this.then = then;
     this.speed = speed;
-    this.stuckT = 0;
   }
 
   chooseNext() {
@@ -196,15 +192,9 @@ export class StudentBrain {
         break;
       case "walking": {
         const done = ch.followPath(dt, this.speed, g.world);
-        // Stuck detection: if we barely moved for a while, re-plan.
-        const moved = Math.hypot(ch.x - this.lastPos[0], ch.z - this.lastPos[1]);
-        this.lastPos = [ch.x, ch.z];
-        this.stuckT = moved < dt * 0.2 ? this.stuckT + dt : 0;
-        if (this.stuckT > 1.5 && ch.path && ch.path.length) {
-          const end = ch.path[ch.path.length - 1];
-          ch.path = g.world.path(ch.x, ch.z, end[0], end[1], ch.y, this.goalY);
-          if (this.stuckT > 4) ch.path.shift();
-          if (this.stuckT > 6) { ch.path = null; }
+        if (ch.gaveUp) { // the way is blocked: forget it and do something else
+          for (const s of g.seats) if (s.reserved === ch) s.reserved = null;
+          this.then = null;
         }
         if (done || !ch.path) {
           this.state = "idle";
@@ -300,12 +290,12 @@ export class TeacherBrain {
     return !this.game.world.sightBlocked(ch.x, ch.z, c.x, c.z, ch.y, c.y);
   }
 
-  goTo(x, z, then, speed = 1.3, ghost = false, y = this.ch.y) {
+  goTo(x, z, then, speed = 1.3, y = this.ch.y) {
     this.ch.path = this.game.world.path(this.ch.x, this.ch.z, x, z, this.ch.y, y);
     this.then = then;
     this.speed = speed;
     this.moving = true;
-    this.ghost = ghost;
+    this.goal = { x, z, y };
   }
 
   home() {
@@ -313,7 +303,7 @@ export class TeacherBrain {
     ch.headYawTarget = 0;
     if (this.room) {
       this.state = "walkback";
-      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(4, 7); }, 1.6, false, this.boardSpot.y);
+      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(4, 7); }, 1.6, this.boardSpot.y);
     } else {
       this.state = "patrol";
       this.moving = false;
@@ -324,12 +314,28 @@ export class TeacherBrain {
     if (this.busy) return;
     this.state = "investigate";
     if (line) this.game.say(this.ch, line, 1.8);
-    const ang = Math.atan2(this.ch.x - x, this.ch.z - z);
-    this.goTo(x + Math.sin(ang) * 1.2, z + Math.cos(ang) * 1.2, () => {
+    this.goTo(x, z, () => {
       this.state = "looking";
       this.timer = 3;
       this.ch.play("lookaround", 3);
-    }, 1.9, false, y);
+    }, 1.9, y);
+    this.stopShort(1.2);
+  }
+
+  // End the walk this many metres before the goal, still on the route, so the spot is never inside a wall or a desk.
+  stopShort(gap) {
+    const path = this.ch.path;
+    while (path.length) {
+      const end = path[path.length - 1];
+      const [px, pz] = path[path.length - 2] || [this.ch.x, this.ch.z];
+      const d = Math.hypot(end[0] - px, end[1] - pz);
+      if (d > gap) {
+        path[path.length - 1] = [end[0] + ((px - end[0]) / d) * gap, end[1] + ((pz - end[1]) / d) * gap];
+        return;
+      }
+      gap -= d;
+      path.pop();
+    }
   }
 
   onHit(fromX, fromZ) {
@@ -398,8 +404,11 @@ export class TeacherBrain {
     this.watchRivals(dt);
 
     if (this.moving) {
-      const done = ch.followPath(dt, this.speed, this.ghost ? null : g.world);
-      if (done) {
+      const done = ch.followPath(dt, this.speed, g.world);
+      if (ch.gaveUp && ["carry", "walkback"].includes(this.state)) {
+        // These have to end in the right place, so keep trying
+        this.ch.path = g.world.path(ch.x, ch.z, this.goal.x, this.goal.z, ch.y, this.goal.y);
+      } else if (done) {
         this.moving = false;
         const t = this.then;
         this.then = null;
@@ -441,7 +450,7 @@ export class TeacherBrain {
               this.peekYaw = ch.yaw = stop.look;
               this.sweepT = 0;
             }
-          }, 1.9, false, stop.y);
+          }, 1.9, stop.y);
         }
         break;
       case "peek":
@@ -463,7 +472,7 @@ export class TeacherBrain {
         this.repath -= dt;
         if (this.repath <= 0) {
           this.repath = 0.4;
-          this.goTo(t.x, t.z, null, 3.4, true, t.y);
+          this.goTo(t.x, t.z, null, 3.4, t.y);
         }
         if (dist2d(ch.x, ch.z, t.x, t.z, ch.y, t.y) < 1.3) {
           this.moving = false;
@@ -476,7 +485,7 @@ export class TeacherBrain {
             this.state = "throwing";
             this.timer = 0.4;
             ch.yaw = DETENTION.yaw;
-          }, CARRY_SPEED, false, 0);
+          }, CARRY_SPEED, 0);
         }
         break;
       }

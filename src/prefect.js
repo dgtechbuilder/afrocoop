@@ -263,11 +263,11 @@ export class PrefectBrain extends StudentBrain {
 // The badge over a prefect's head: a notebook that fills up as they watch you, or how annoyed they are.
 export function prefectMark(c, layer, project, canCameraSee) {
   const b = c.brain;
-  if (!c.mark) {
-    c.mark = document.createElement("div");
-    c.mark.className = "eye prefect";
-    c.mark.innerHTML = '<div class="fill"></div><div class="mark"></div>';
-    layer.appendChild(c.mark);
+  if (!c.noteMark) {
+    c.noteMark = document.createElement("div");
+    c.noteMark.className = "eye prefect";
+    c.noteMark.innerHTML = '<div class="fill"></div><div class="mark"></div>';
+    layer.appendChild(c.noteMark);
   }
   const sulking = b.state === "sulk";
   let show = b.game.mode === "student" && c.pose === "stand" && (b.telling || sulking || b.notes > 0.02);
@@ -277,11 +277,11 @@ export function prefectMark(c, layer, project, canCameraSee) {
     const s = project(head);
     // Someone on their way to tell on you is worth seeing through a wall
     show = s.visible && (b.telling || canCameraSee(c));
-    c.mark.style.left = s.x + "px";
-    c.mark.style.top = s.y + "px";
+    c.noteMark.style.left = s.x + "px";
+    c.noteMark.style.top = s.y + "px";
   }
-  c.mark.style.display = show ? "block" : "none";
+  c.noteMark.style.display = show ? "block" : "none";
   if (!show) return;
-  c.mark.querySelector(".fill").style.height = (b.telling ? 100 : sulking ? 0 : b.notes * 100) + "%";
-  c.mark.querySelector(".mark").textContent = sulking ? "💢" : b.telling ? "📢" : "📝";
+  c.noteMark.querySelector(".fill").style.height = (b.telling ? 100 : sulking ? 0 : b.notes * 100) + "%";
+  c.noteMark.querySelector(".mark").textContent = sulking ? "💢" : b.telling ? "📢" : "📝";
 }
