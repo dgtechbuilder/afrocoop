@@ -19,11 +19,14 @@ from kit import *
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 TEX = os.path.join(HERE, "textures")
-WALL_H = 3.2
+WALL_H = 4.48  # ceiling height
+EAVE, RIDGE = 4.57, 7.55   # roof height along the front and back edges
 T = 0.15
-WINDOWS_BACK = [-11.5, -7.5, -3.5, 3.5, 7.5, 11.5]
-WINDOWS_FRONT = [-11.5, -7, 7, 11.5]
-PILLARS = [-13.6, -10, -6, -2, 2, 6, 10, 13.6]
+END = 16      # x of the two end walls
+BACK = -13.2  # z of the back wall
+WINDOWS_BACK = [-13.2, -8.7, -4.2, 4.2, 8.7, 13.2]
+WINDOWS_FRONT = [-12.9, -7.7, 7.7, 12.9]
+PILLARS = [-15.6, -12.8, -10, -6, -2, 2, 6, 10, 12.8, 15.6]
 CANOPY_Y = 3.3
 GAPS = [(-9.2, -6.8), (-1, 1), (6.8, 9.2)]
 
@@ -195,8 +198,8 @@ def build(coll):
 
     # ------------------------------------------------ ceiling fan: fixed rod and spinning blades
     b = B("fanRod")
-    b.rod("metal", (0, 0.18, 0), (0, -0.16, 0), 0.02)
-    b.paint("white", lambda bm: lathe([(0.12, 0.03), (0.13, 0.08), (0.2, 0.09)], 14)(bm))
+    b.rod("metal", (0, 0.98, 0), (0, -0.16, 0), 0.02)
+    b.paint("white", lambda bm: lathe([(0.92, 0.03), (0.93, 0.08), (1.0, 0.09)], 14)(bm))
     keep(b)
     b = B("fanBlades")
     b.paint("white", lambda bm: lathe([(-0.07, 0.03), (-0.065, 0.09), (-0.03, 0.13), (0.03, 0.13), (0.06, 0.08), (0.075, 0.03)], 18)(bm))
@@ -210,6 +213,8 @@ def build(coll):
 
     b = B("tubeLight")
     b.box("white", (1.3, 0.05, 0.12), (0, 0.03, 0), 0.015).rod("tube", (-0.56, -0.02, 0), (0.56, -0.02, 0), 0.022)
+    for x in (-0.5, 0.5):
+        b.rod("metal", (x, 0.04, 0), (x, 0.95, 0), 0.006, 4)
     keep(b)
 
     # ------------------------------------------------ chalkboard surround with ledge (board picture is added by the game)
@@ -358,11 +363,11 @@ def build(coll):
 
     def wall(x0, x1, z0, z1, h=WALL_H, y0=0.0):
         b.box("wall", (x1 - x0, h, z1 - z0), ((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2), 0.02)
-    wall(-14.15, 14.15, -11 - T, -11 + T)
-    wall(-14 - T, -14 + T, -11, 4.2)
-    wall(14 - T, 14 + T, -11, 4.2)
-    wall(-T, T, -11, 0)
-    for x0, x1 in ((-14, -3.8), (-2.2, 2.2), (3.8, 14)):
+    wall(-END - T, END + T, BACK - T, BACK + T)
+    wall(-END - T, -END + T, BACK, 4.2)
+    wall(END - T, END + T, BACK, 4.2)
+    wall(-T, T, BACK, 0)
+    for x0, x1 in ((-END, -3.8), (-2.2, 2.2), (3.8, END)):
         wall(x0, x1, -T, T)
     for d in (-3, 3):
         b.box("cream", (1.64, WALL_H - 2.25, 2 * T), (d, 2.25 + (WALL_H - 2.25) / 2, 0), 0.012)
@@ -370,33 +375,33 @@ def build(coll):
             b.box("navy", (0.09, 2.3, 2 * T + 0.08), (d + s * 0.8, 1.15, 0), 0.02)
         b.box("navy", (1.76, 0.1, 2 * T + 0.08), (d, 2.28, 0), 0.02)
     # dark skirting along the classroom and veranda walls
-    for x0, x1, z in ((-13.85, -T, -11 + T), (T, 13.85, -11 + T), (-13.85, -3.85, T), (-2.15, 2.15, T), (3.85, 13.85, T)):
+    for x0, x1, z in ((-END + T, -T, BACK + T), (T, END - T, BACK + T), (-END + T, -3.85, T), (-2.15, 2.15, T), (3.85, END - T, T)):
         b.box("navy", (x1 - x0, 0.13, 0.035), ((x0 + x1) / 2, 0.075, z + 0.012), 0.012)
     # veranda pillars with a fat base and a capital
     for x in PILLARS:
         b.box("cream", (0.34, WALL_H, 0.34), (x, WALL_H / 2, 4.1), 0.05).box("blue", (0.40, 0.95, 0.40), (x, 0.475, 4.1), 0.045)
-        b.box("cream", (0.44, 0.07, 0.44), (x, 0.975, 4.1), 0.025).box("cream", (0.46, 0.1, 0.46), (x, 3.05, 4.1), 0.03)
-    start = -13.9
-    for g0, g1 in [*GAPS, (13.9, 13.9)]:
+        b.box("cream", (0.44, 0.07, 0.44), (x, 0.975, 4.1), 0.025).box("cream", (0.46, 0.1, 0.46), (x, WALL_H - 0.15, 4.1), 0.03)
+    start = -END + 0.1
+    for g0, g1 in [*GAPS, (END - 0.1, END - 0.1)]:
         ln = g0 - start
         b.box("blue", (ln, 0.75, 0.2), (start + ln / 2, 0.375, 4.1), 0.02).box("cream", (ln + 0.04, 0.07, 0.32), (start + ln / 2, 0.78, 4.1), 0.025)
         start = g1
     for g0, g1 in GAPS:
         b.box("step", (g1 - g0, 0.12, 0.6), ((g0 + g1) / 2, 0.06, 4.55), 0.03)
     # beam, fascia and rafters under the tin roof
-    b.box("woodDark", (28.4, 0.16, 0.14), (0, WALL_H - 0.02, 4.1), 0.02).box("navy", (29.4, 0.34, 0.07), (0, WALL_H - 0.08, 4.95), 0.015)
-    for i in range(15):
-        x = -14 + i * 2
-        b.box("woodDark", (0.08, 0.12, 1.3), (x, WALL_H + 0.05, 4.35), 0.012, rot=Matrix.Rotation(-0.11, 4, "X"))
+    b.box("woodDark", (2 * END + 0.4, 0.16, 0.14), (0, WALL_H - 0.02, 4.1), 0.02).box("navy", (2 * END + 1.4, 0.34, 0.07), (0, WALL_H - 0.08, 4.95), 0.015)
+    for i in range(END + 1):
+        x = -END + i * 2
+        b.box("woodDark", (0.08, 0.12, 1.3), (x, WALL_H + 0.1, 4.35), 0.012, rot=Matrix.Rotation(-0.153, 4, "X"))
     # gable ends between the walls and the roof
-    for x in (-14, 14):
+    for x in (-END, END):
         def gable(bm, x=x):
-            pts = [(-11.15, WALL_H - 0.02), (4.2, WALL_H - 0.02), (4.2, 3.3), (-11.15, 4.99)]
+            pts = [(BACK - T, WALL_H - 0.02), (4.2, WALL_H - 0.02), (4.2, 4.68), (BACK - T, 7.38)]
             for dx, rev in ((-0.1, True), (0.1, False)):
                 q = [bm.verts.new(P(x + dx, y, z)) for z, y in pts]
                 bm.faces.new(q[::-1] if rev else q)
         b.paint("cream", gable, fix=False)
-    b.box("cream", (28.2, 1.72, 0.2), (0, 4.03, -11.05), 0.01)
+    b.box("cream", (2 * END + 0.2, 2.86, 0.2), (0, 5.89, BACK - 0.05), 0.01)
     shell = keep(b, uv=0)
     # the painted wall picture: 3 m wide, full height
     me = shell.data
@@ -409,29 +414,30 @@ def build(coll):
 
     # corrugated tin roof with real ridges, some sheets rustier than others
     bm = bmesh.new()
-    nx, slope = 29.6, -0.11
-    ridges = 148
+    nx = 2 * END + 1.6
+    ridges = 168
+    rz, rl = BACK - 0.9, 6.43   # back edge and the length of each row of sheets
     before = set()
     for row in range(3):
-        z0, z1 = -11.9 + row * 5.7, -11.9 + (row + 1) * 5.7 + 0.12
+        z0, z1 = rz + row * rl, rz + (row + 1) * rl + 0.12
 
         def f(u, v, row=row, z0=z0, z1=z1):
             z = z0 + (z1 - z0) * v
             x = -nx / 2 + nx * u
-            return P(x, 5.15 + (z + 11.9) * math.tan(slope) + 0.032 * math.cos(u * ridges * TAU) + 0.025 * (2 - row), z)
+            return P(x, RIDGE + (EAVE - RIDGE) * (z - rz) / 19.3 + 0.032 * math.cos(u * ridges * TAU) + 0.025 * (2 - row), z)
         grid(bm, f, ridges * 3, 1, wrap=False, flip=True)
     roof = obj_from_bm("roof", bm, [m["roof"], m["rust"]], True, coll)
     rnd = random.Random(11)
-    rusty = {(r, s) for r in range(3) for s in range(24) if rnd.random() < 0.17}
+    rusty = {(r, s) for r in range(3) for s in range(27) if rnd.random() < 0.17}
     for p in roof.data.polygons:
         c = p.center
-        if (min(2, int((-c.y + 11.9) / 5.72)), int((c.x + nx / 2) / nx * 24)) in rusty:
+        if (min(2, int((-c.y - rz) / (rl + 0.02))), int((c.x + nx / 2) / nx * 27)) in rusty:
             p.material_index = 1
     out["roof"] = roof
 
     # ------------------------------------------------ yard wall
     b = B("yardWall")
-    for x0, x1, z0, z1 in ((-20, -3.2, 21, 21.3), (3.2, 20, 21, 21.3), (-20.3, -20, 4.2, 21.3), (20, 20.3, 4.2, 21.3), (-20.3, -14, 4.2, 4.5), (14, 20.3, 4.2, 4.5)):
+    for x0, x1, z0, z1 in ((-20, -3.2, 21, 21.3), (3.2, 20, 21, 21.3), (-20.3, -20, 4.2, 21.3), (20, 20.3, 4.2, 21.3), (-20.3, -END, 4.2, 4.5), (END, 20.3, 4.2, 4.5)):
         cx, cz, sx, sz = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
         b.box("cream", (sx, 1.95, sz), (cx, 0.975, cz), 0.03).box("blue", (sx + 0.03, 0.8, sz + 0.03), (cx, 0.4, cz), 0)
         b.box("cream", (sx + 0.12, 0.09, sz + 0.12), (cx, 1.98, cz), 0.03)

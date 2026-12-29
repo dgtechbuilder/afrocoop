@@ -271,7 +271,7 @@ export class TeacherBrain {
     this.sweepT = 0;
     if (room) {
       const R = ROOMS[room];
-      this.boardSpot = { x: R.boardX - R.face * 1.3, z: -5.5 };
+      this.boardSpot = { x: R.boardX - R.face * 1.3, z: R.boardZ };
       this.boardYaw = R.face < 0 ? -Math.PI / 2 : Math.PI / 2;
     }
   }
@@ -499,7 +499,7 @@ export class TeacherBrain {
 
   stroll() {
     const s = this.room === "A" ? -1 : 1;
-    const pts = [[s * 12.4, -7.9], [s * 6, -7.9], [s * 1, -5.3], [s * 6, -5.3], [s * 6, -1.9], [s * 12.4, -1.9]];
+    const pts = [[s * 14.4, -7.9], [s * 8, -7.9], [s * 2, -5.3], [s * 8, -5.3], [s * 8, -1.7], [s * 14.4, -1.7], [s * 8, -11.45]];
     const a = pick(pts);
     this.state = "stroll";
     this.goTo(a[0], a[1], () => {

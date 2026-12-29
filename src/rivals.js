@@ -124,7 +124,7 @@ export class RivalBrain extends StudentBrain {
     this.moveOn = false;
     if (v) return this.stalk(v);
     // nobody worth it here: change room
-    const h = pick([[-7, -5.3], [7, -5.3], [-10, -1.9], [10, -1.9], [0, 2.2], [-3, 6]]);
+    const h = pick([[-8, -5.3], [8, -5.3], [-11, -1.7], [11, -1.7], [0, 2.2], [-3, 6]]);
     this.go(h[0] + rand(-1, 1), h[1] + rand(-0.5, 0.5));
   }
   go(x, z, then) {
