@@ -1,7 +1,7 @@
 // Noise Makers: a students-vs-teachers chaos game set in an African day school.
 // Solo version: you play one side, the computer plays everyone else.
 import * as THREE from "three";
-import { buildWorld, addLights, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
+import { buildWorld, addLights, CLASSES, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
 import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
@@ -69,6 +69,8 @@ const items = W.itemSpots.map((s) => {
 const game = {
   world,
   seats: W.seats,
+  // Students only sit in their own class
+  freeSeats: (ch) => W.seats.filter((s) => !s.occupant && !s.reserved && s.no === ch.look.classNo),
   hangouts: W.hangouts,
   items,
   rivals: [],
@@ -525,6 +527,8 @@ const TEACHERS = [
   { name: "Mr. Banda", room: null, look: { outfit: "trousers", shirt: "#d5f5e3", lower: "#8a7a5a", tieColor: "#1d3557", hair: "bald", book: "#6d214f" } },
 ];
 
+const LOCKED_CLASSES = CLASSES.filter((c) => c.no && !c.room).map((c) => c.no);
+
 function startGame(mode) {
   clearGame();
   game.mode = mode;
@@ -533,18 +537,20 @@ function startGame(mode) {
   $("chaos-wrap").classList.toggle("hidden", mode !== "teacher");
   $("crosshair").classList.toggle("hidden", mode !== "student");
 
-  // Classmates: most at desks, some out on the veranda and in the yard
+  // Students: most at desks, some out in the gallery, cafeteria and yard
   const seats = [...game.seats].sort(() => Math.random() - 0.5);
   const troubleIdx = new Set();
   if (mode === "teacher") while (troubleIdx.size < TROUBLEMAKERS) troubleIdx.add(Math.floor(Math.random() * NPC_COUNT));
   const cast = [...CAST].sort(() => Math.random() - 0.5);
   for (let i = 0; i < NPC_COUNT; i++) {
-    const c = spawnChar(randomStudentLook(), 0, 0);
+    // The seated ones belong to the class they sit in. Classes 7 and 8 are locked, so their students are out and about.
+    const seat = i < 22 ? seats.pop() : null;
+    const c = spawnChar(randomStudentLook(seat ? seat.no : pick(LOCKED_CLASSES)), 0, 0);
     if (troubleIdx.has(i)) c.brain = new HiderBrain(c, game, cast.pop());
     else if (mode === "student" && i < RIVALS) { c.brain = new RivalBrain(c, game, cast.pop()); game.rivals.push(c); }
     else c.brain = new StudentBrain(c, game);
     game.students.push(c);
-    if (i < 22) c.brain.sitAt(seats.pop());
+    if (seat) c.brain.sitAt(seat);
     else {
       const h = pick(game.hangouts);
       c.setPosition(h.x + (h.mat ? 0 : rand(-0.6, 0.6)), h.z + (h.mat ? 0 : rand(-0.6, 0.6)));
@@ -564,12 +570,12 @@ function startGame(mode) {
       c.y = spot.y;
       game.teachers.push(c);
     }
-    const p = spawnChar(randomStudentLook(), 0, 0);
+    const seat = seats.find((s) => s.room === "A") || seats.pop();
+    const p = spawnChar(randomStudentLook(seat.no), 0, 0);
     p.brain = { out: false };
     p.marker.visible = true;
     p.isPlayer = true;
     game.player = p;
-    const seat = seats.find((s) => s.room === "A") || seats.pop();
     sitPlayer(seat);
     cam.yaw = seat.yaw;
   } else {
