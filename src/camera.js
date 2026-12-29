@@ -71,6 +71,12 @@ export class FollowCamera {
     return best;
   }
 
+  // The floor below the lens. surface() wants the height of someone's feet, so a lens high up under the gallery
+  // must not count as standing on the gallery.
+  floorUnder(p) {
+    return this.world.surface(p.x, p.z, p.y - 1.7);
+  }
+
   // How far can we go sideways from the head before hitting something?
   room(origin, sideways, far) {
     return this.cast(origin, sideways, far);
@@ -137,7 +143,7 @@ export class FollowCamera {
       for (let i = 0; i < 8; i++) {
         const c = T.clone().addScaledVector(back, allowed);
         const ceil = this.ceilingAt(c.x, c.z, Math.min(c.y, P.y));
-        if (c.y <= ceil - 0.22 && c.y >= this.world.surface(c.x, c.z, c.y) + 0.3) break;
+        if (c.y <= ceil - 0.22 && c.y >= this.floorUnder(c) + 0.3) break;
         allowed *= 0.8;
       }
       // 4b. The head itself must be visible, not just the shoulder point
@@ -206,7 +212,7 @@ export class FollowCamera {
     }
     const ceil = this.ceilingAt(pos.x, pos.z, Math.min(pos.y, P.y));
     pos.y = Math.min(pos.y, ceil - 0.2);
-    pos.y = Math.max(this.world.surface(pos.x, pos.z, pos.y) + 0.3, pos.y);
+    pos.y = Math.max(this.floorUnder(pos) + 0.3, pos.y);
 
     cam.position.copy(pos);
     cam.lookAt(T.x + dir.x * 4, T.y + dir.y * 4, T.z + dir.z * 4);
