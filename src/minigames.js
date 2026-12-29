@@ -170,7 +170,7 @@ export function createMinigames({ game, W, scene, camera, touch, Sound, itemMesh
       while (want <= along + d && n < DOTS) {
         obj.position.lerpVectors(a, b, (want - along) / d);
         // Bigger far away, so the end of the line stays readable
-        obj.scale.setScalar(Math.min(1, want * 1.6) * Math.max(0.8, camera.position.distanceTo(obj.position) / 6));
+        obj.scale.setScalar(Math.min(1, 0.45 + want) * Math.max(1, camera.position.distanceTo(obj.position) / 5));
         obj.updateMatrix();
         dotMesh.setMatrixAt(n, obj.matrix);
         dotMesh.setColorAt(n++, TINT[target]);

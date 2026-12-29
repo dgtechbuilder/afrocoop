@@ -99,6 +99,11 @@ body.mode-student .teacher-only, body.mode-teacher .student-only { display: none
 }
 .eye .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #c0392b; }
 .eye .mark { position: relative; font-weight: 900; font-size: 18px; line-height: 24px; color: #1d3557; }
+.teacher-mark {
+  position: absolute; z-index: 1; transform: translate(-50%, -100%); height: 46px; line-height: 46px;
+  font-size: 50px; font-weight: 900; color: #ffd21f;
+  -webkit-text-stroke: 7px #1d3557; paint-order: stroke fill;
+}
 .nametag {
   position: absolute; transform: translate(-50%, -100%); font-size: 12px; font-weight: bold; color: #fff;
   background: rgba(29,53,87,0.75); padding: 1px 7px; border-radius: 8px; white-space: nowrap;
@@ -271,6 +276,7 @@ body.touch .kb-only { display: none; }
 #chaos-wrap.riot #chaos-label { color: #c0392b; }
 #chaos-wrap.riot #chaos-bar { animation: riot .18s linear infinite alternate; }
 @keyframes riot { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+.teacher-mark.angry { color: #ff5a36; }
 .eye.angry { background: #ffd0c4; border-color: #c0392b; }
 #escape.locked > div:first-child { display: none; }
 #escape.locked #escape-bar { height: auto; margin: 0; background: none; }
@@ -291,7 +297,7 @@ body.touch .kb-only { display: none; }
 #mini .note { position: absolute; left: -11px; top: 11px; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid #2e86de; }
 #mini-pot { height: 100%; width: 0; border-radius: 22px; background: linear-gradient(90deg, #f2c230, #e67e22, #c0392b); }
 #mini.band #mini-pot, #mini.dance #mini-ring { display: none; }
-#warn { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); display: none; padding: 6px 16px; border-radius: 18px; font-weight: 900; font-size: 18px; white-space: nowrap; color: #1d3557; background: #f2c230; }
+#warn { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); display: none; padding: 6px 16px; border-radius: 18px; font-weight: 900; font-size: 18px; white-space: nowrap; color: #1d3557; background: #f2c230; }
 #warn.show { display: block; }
 #warn.look { background: #c0392b; color: #fff; }
 #bin-mark { position: absolute; display: none; transform: translate(-50%, -100%); padding: 2px 9px; border-radius: 10px; background: rgba(255,255,255,.92); color: #1d3557; font-weight: 800; font-size: 14px; white-space: nowrap; }
@@ -301,12 +307,13 @@ body.touch .kb-only { display: none; }
 #touch-ui.playing #t-throw, #touch-ui.playing #t-use, #touch-ui.playing #t-shove { display: none; }
 #t-drum.big { width: 112px; height: 112px; right: calc(20px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: 22px; background: #f2c230; }
 body.touch #mini { bottom: calc(10px + env(safe-area-inset-bottom)); width: min(320px, 46vw); font-size: 13px; padding: 6px 12px 8px; }
+body.touch #warn { bottom: calc(16px + env(safe-area-inset-bottom)); font-size: 16px; }
 body.touch #mini-title { font-size: 14px; }
 @media (orientation: portrait) {
   #t-game { right: calc(20px + env(safe-area-inset-right)); bottom: calc(198px + env(safe-area-inset-bottom)); }
   body.touch #mini { bottom: auto; left: 8px; top: calc(80px + env(safe-area-inset-top)); width: calc(100% - 64px); transform: none; }
   body.touch.mini-on #board, body.touch.mini-on #chat { display: none; }
-  body.touch #warn { top: 34%; }
+  body.touch #hud #warn { bottom: calc(172px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 340px) {
   #t-game { width: 54px; height: 54px; right: calc(148px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom)); font-size: 11px; }

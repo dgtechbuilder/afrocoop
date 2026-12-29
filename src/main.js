@@ -1,7 +1,7 @@
 // Noise Makers: a students-vs-teachers chaos game set in an African day school.
 // Solo version: you play one side, the computer plays everyone else.
 import * as THREE from "three";
-import { buildWorld, addLights, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
+import { buildWorld, addLights, CLASSES, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
 import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
@@ -70,6 +70,8 @@ const items = W.itemSpots.map((s) => {
 const game = {
   world,
   seats: W.seats,
+  // Students only sit in their own class
+  freeSeats: (ch) => W.seats.filter((s) => !s.occupant && !s.reserved && s.no === ch.look.classNo),
   hangouts: W.hangouts,
   items,
   rivals: [],
@@ -164,9 +166,7 @@ const game = {
     actor.play("shove", 0.4);
     Sound.play("shove");
     const a = Math.atan2(victim.x - actor.x, victim.z - actor.z);
-    victim.x += Math.sin(a) * 0.7;
-    victim.z += Math.cos(a) * 0.7;
-    world.resolve(victim, victim.radius);
+    world.slide(victim, Math.sin(a) * 0.7, Math.cos(a) * 0.7, victim.radius);
     if (victim.brain && victim.brain.onHit) victim.brain.onHit("shove");
     if (victim.brain && victim.brain.rival) victim.brain.wronged(actor);
     if (victim === game.player && !victim.seat) victim.play("stumble", 0.4);
@@ -285,7 +285,9 @@ function canCameraSee({ x, z, y }) {
   return !world.sightBlocked(camera.position.x, camera.position.z, x, z, camera.position.y - 1.15, y);
 }
 const headTmp = new THREE.Vector3();
+const MARK_H = 46; // height in pixels of the yellow "!" over a teacher, see .teacher-mark
 function updateOverlays(dt) {
+  camera.updateMatrixWorld(); // the camera has just moved, so labels would otherwise trail a frame behind
   for (const c of game.chars) {
     if (!c.bubble) continue;
     c.bubble.t -= dt;
@@ -301,7 +303,9 @@ function updateOverlays(dt) {
     const show = s.visible && !far && canCameraSee(c);
     c.bubble.el.style.display = show ? "block" : "none";
     if (show) c.bubble.el.style.left = s.x + "px";
-    if (show) c.bubble.el.style.top = s.y + "px";
+    // A teacher's speech sits above their "!" and eye
+    const lift = c.isTeacher && !c.isPlayer ? MARK_H + (c.eye && c.eye.style.display === "block" ? 34 : 0) : 0;
+    if (show) c.bubble.el.style.top = s.y - lift + "px";
   }
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i];
@@ -333,28 +337,36 @@ function updateOverlays(dt) {
     r.tag.style.display = show ? "block" : "none";
     if (show) { r.tag.style.left = s.x + "px"; r.tag.style.top = s.y + "px"; }
   }
-  // Teacher eyes: shows when a teacher can see you, and fills red as they notice you misbehaving.
+  // Teachers always carry a yellow "!" over their heads, whatever they are doing. It is drawn on top of the
+  // 3D view with no sight check, so it shows through every wall and floor at any distance.
+  // The eye above it shows when a teacher can see you, and fills red as they notice you misbehaving.
   for (const t of game.teachers) {
     const b = t.brain;
-    if (!t.eye) {
+    if (!t.mark) {
+      t.mark = document.createElement("div");
+      t.mark.className = "teacher-mark";
+      t.mark.textContent = "!";
       t.eye = document.createElement("div");
       t.eye.className = "eye";
       t.eye.innerHTML = '<div class="fill"></div><div class="mark">👁</div>';
-      layer.appendChild(t.eye);
+      layer.append(t.mark, t.eye);
     }
-    const show = game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy || b.anger > 0);
     t.eye.classList.toggle("angry", b.anger > 0);
+    t.mark.classList.toggle("angry", b.anger > 0 && !b.busy);
     t.headPos(headTmp);
-    headTmp.y += 0.75 * t.root.scale.y;
+    headTmp.y += 0.55 * t.root.scale.y;
     const s = project(headTmp);
-    const vis = show && s.visible;
-    t.eye.style.display = vis ? "block" : "none";
-    if (vis) {
-      t.eye.style.left = s.x + "px";
-      t.eye.style.top = s.y + "px";
-      t.eye.querySelector(".fill").style.height = (b.busy ? 100 : b.detection * 100) + "%";
-      t.eye.querySelector(".mark").textContent = b.busy ? "!" : b.anger ? "💢" : "👁";
-    }
+    const eye = s.visible && game.mode === "student" && (b.seesPlayer || b.detection > 0.02 || b.busy || b.anger > 0);
+    t.mark.style.display = s.visible ? "block" : "none";
+    t.eye.style.display = eye ? "block" : "none";
+    if (!s.visible) continue;
+    // Stay on screen when a teacher is so close, or so high up, that their head is past the top edge
+    const y = Math.max(s.y, MARK_H + (eye ? 40 : 6));
+    t.mark.style.left = t.eye.style.left = s.x + "px";
+    t.mark.style.top = y + "px";
+    t.eye.style.top = y - MARK_H + "px";
+    if (eye) t.eye.querySelector(".fill").style.height = (b.busy ? 100 : b.detection * 100) + "%";
+    if (eye) t.eye.querySelector(".mark").textContent = b.anger && !b.busy ? "💢" : "👁";
   }
 }
 function clearOverlays() {
@@ -547,6 +559,8 @@ const TEACHERS = [
   { name: "Mr. Banda", room: null, look: { outfit: "trousers", shirt: "#d5f5e3", lower: "#8a7a5a", tieColor: "#1d3557", hair: "bald", book: "#6d214f" } },
 ];
 
+const LOCKED_CLASSES = CLASSES.filter((c) => c.no && !c.room).map((c) => c.no);
+
 function startGame(mode) {
   clearGame();
   game.mode = mode;
@@ -555,18 +569,20 @@ function startGame(mode) {
   $("chaos-wrap").classList.remove("hidden", "riot");
   $("crosshair").classList.toggle("hidden", mode !== "student");
 
-  // Classmates: most at desks, some out on the veranda and in the yard
+  // Students: most at desks, some out in the gallery, cafeteria and yard
   const seats = [...game.seats].sort(() => Math.random() - 0.5);
   const troubleIdx = new Set();
   if (mode === "teacher") while (troubleIdx.size < TROUBLEMAKERS) troubleIdx.add(Math.floor(Math.random() * NPC_COUNT));
   const cast = [...CAST].sort(() => Math.random() - 0.5);
   for (let i = 0; i < NPC_COUNT; i++) {
-    const c = spawnChar(randomStudentLook(), 0, 0);
+    // The seated ones belong to the class they sit in. Classes 7 and 8 are locked, so their students are out and about.
+    const seat = i < 22 ? seats.pop() : null;
+    const c = spawnChar(randomStudentLook(seat ? seat.no : pick(LOCKED_CLASSES)), 0, 0);
     if (troubleIdx.has(i)) c.brain = new HiderBrain(c, game, cast.pop());
     else if (mode === "student" && i < RIVALS) { c.brain = new RivalBrain(c, game, cast.pop()); game.rivals.push(c); }
     else c.brain = new StudentBrain(c, game);
     game.students.push(c);
-    if (i < 22) c.brain.sitAt(seats.pop());
+    if (seat) c.brain.sitAt(seat);
     else {
       const h = pick(game.hangouts);
       c.setPosition(h.x + (h.mat ? 0 : rand(-0.6, 0.6)), h.z + (h.mat ? 0 : rand(-0.6, 0.6)));
@@ -586,12 +602,12 @@ function startGame(mode) {
       c.y = spot.y;
       game.teachers.push(c);
     }
-    const p = spawnChar(randomStudentLook(), 0, 0);
+    const seat = seats.find((s) => s.room === "A") || seats.pop();
+    const p = spawnChar(randomStudentLook(seat.no), 0, 0);
     p.brain = { out: false };
     p.marker.visible = true;
     p.isPlayer = true;
     game.player = p;
-    const seat = seats.find((s) => s.room === "A") || seats.pop();
     sitPlayer(seat);
     cam.yaw = seat.yaw;
   } else {
@@ -1325,6 +1341,14 @@ function separate() {
         a.z -= (dz / d) * push * ax;
         b.x += (dx / d) * push * bx;
         b.z += (dz / d) * push * bx;
+        // Two people walking into each other both step to the same hand, so they pass instead of blocking the way
+        if (a.path || b.path) {
+          const side = Math.min(0.02, push);
+          a.x += (dz / d) * side * ax;
+          a.z -= (dx / d) * side * ax;
+          b.x -= (dz / d) * side * bx;
+          b.z += (dx / d) * side * bx;
+        }
       }
     }
   }

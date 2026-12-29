@@ -136,7 +136,7 @@ export class RivalBrain extends StudentBrain {
   sitDown(drum) {
     const ch = this.ch, g = this.game;
     if (ch.pose === "sit") { this.state = "seated"; this.timer = rand(3, 8); this.wantDrum = drum; return; }
-    const free = g.seats.filter((s) => !s.occupant && !s.reserved).sort((a, b) => dist2d(ch.x, ch.z, a.ax, a.az, ch.y, a.y) - dist2d(ch.x, ch.z, b.ax, b.az, ch.y, b.y)).slice(0, 4);
+    const free = g.freeSeats(ch).sort((a, b) => dist2d(ch.x, ch.z, a.ax, a.az, ch.y, a.y) - dist2d(ch.x, ch.z, b.ax, b.az, ch.y, b.y)).slice(0, 4);
     if (!free.length) { this.state = "hang"; this.timer = rand(2, 4); return; }
     const s = pick(free); s.reserved = ch; this.wantDrum = drum;
     this.go(s.ax, s.az, () => { if (!s.occupant) this.settleInto(s); else { s.reserved = null; this.chooseNext(); } }, s.y);
