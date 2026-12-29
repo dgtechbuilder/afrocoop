@@ -222,9 +222,9 @@ export class Character {
       return this.endWalk();
     }
     // Hardly moved for a second?
-    const m = this.mark || (this.mark = { x: this.x, z: this.z, t: 0, tries: 0 });
+    const m = this.blockedAt || (this.blockedAt = { x: this.x, z: this.z, t: 0, tries: 0 });
     m.t += dt;
-    if (Math.hypot(this.x - m.x, this.z - m.z) > 0.4) this.mark = null;
+    if (Math.hypot(this.x - m.x, this.z - m.z) > 0.4) this.blockedAt = null;
     else if (m.t > 0.9) {
       m.t = 0;
       if (++m.tries > 3) { this.gaveUp = true; return this.endWalk(); }
@@ -241,7 +241,7 @@ export class Character {
 
   endWalk() {
     this.path = null;
-    this.mark = null;
+    this.blockedAt = null;
     return true;
   }
 
