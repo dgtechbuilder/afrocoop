@@ -82,7 +82,7 @@ export function redFloor() {
   g.strokeStyle = "rgba(60,15,5,0.35)";
   g.lineWidth = 2;
   g.strokeRect(0, 0, 256, 256);
-  return toTexture(c, 8, 8);
+  return toTexture(c, 9, 9);
 }
 
 export function dirt() {
@@ -103,9 +103,9 @@ export function wall(lower = "#3f8fc9") {
   g.fillStyle = "#f4e7c4";
   g.fillRect(0, 0, 256, 256);
   g.fillStyle = lower;
-  g.fillRect(0, 256 * 0.62, 256, 256 * 0.38);
+  g.fillRect(0, 256 * 0.728, 256, 256 * 0.272);
   g.fillStyle = "#1f4f7a";
-  g.fillRect(0, 256 * 0.62 - 5, 256, 5);
+  g.fillRect(0, 256 * 0.728 - 5, 256, 5);
   for (let i = 0; i < 18; i++) {
     g.fillStyle = `rgba(150,120,80,${Math.random() * 0.18})`;
     g.beginPath();
