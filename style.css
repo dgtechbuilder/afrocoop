@@ -99,6 +99,8 @@ body.mode-student .teacher-only, body.mode-teacher .student-only { display: none
 }
 .eye .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #c0392b; }
 .eye .mark { position: relative; font-weight: 900; font-size: 18px; line-height: 24px; color: #1d3557; }
+.eye.prefect { border-color: #2e5fa8; }
+.eye.prefect .fill { background: #f2a51e; }
 .nametag {
   position: absolute; transform: translate(-50%, -100%); font-size: 12px; font-weight: bold; color: #fff;
   background: rgba(29,53,87,0.75); padding: 1px 7px; border-radius: 8px; white-space: nowrap;

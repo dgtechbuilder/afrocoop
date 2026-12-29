@@ -23,6 +23,8 @@ Blend in. Score chaos points without a teacher seeing you do it.
 
 - A teacher's 👁 appears over their head when they can see you, and fills red as they notice you misbehaving.
 - Teachers writing on the board have their backs to the class. That's your moment.
+- Each class has a prefect, the only student in a blazer. If they see you misbehave, a notebook 📝 fills over their head, then they walk over to tell the teacher 📢. The teacher then watches you closely for 12 seconds. Throw something at the prefect or shove them on the way and they forget it.
+- Annoy a prefect three times or so and they lose their temper 💢 and stop watching for a while.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
 - Hitting a teacher with paper is worth the most, but they'll come looking.
@@ -35,6 +37,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 
 - Watch for students drumming or throwing, and for where everyone else turns to look.
 - Grab a student (E). If they're guilty, carry them down to the cafeteria and put them in detention (E again). Grabbing an innocent student adds to the chaos.
+- Prefects tell you who they think did it. They are right about three times in four.
 - Shout "Silence!" (R) to calm everyone near you for a few seconds.
 - Catch all three before the class chaos meter fills up.
 
@@ -65,6 +68,7 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/world.js`: lays out the school (five classes in a ring, cafeteria, ramp, stair, compound), with floor heights, collision, signs and lighting. Class and teacher names are in `CLASSES`
 - `src/character.js`: picks each character's uniform, hair and colours, and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
+- `src/prefect.js`: the prefect in each class: watching, telling the teacher, and being annoyed
 - `src/nav.js`: collision, line of sight and the waypoint graph, on two floors joined by a ramp and a stair
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises

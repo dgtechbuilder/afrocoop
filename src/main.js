@@ -1,10 +1,11 @@
 // Noise Makers: a students-vs-teachers chaos game set in an African day school.
 // Solo version: you play one side, the computer plays everyone else.
 import * as THREE from "three";
-import { buildWorld, addLights, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
-import { Character, randomStudentLook, teacherLook } from "./character.js";
+import { buildWorld, addLights, zoneOf, ROOMS, DETENTION, FLOOR2, PATROL } from "./world.js";
+import { Character, randomStudentLook, prefectLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
+import { PREFECTS, PrefectBrain, prefectMark } from "./prefect.js";
 import { dist2d } from "./nav.js";
 import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
@@ -105,6 +106,7 @@ const game = {
     bubbleFor(ch, text, dur, ch.isTeacher);
     ch.talkT = Math.min(dur, 1.4);
   },
+  banner(text, sub, t) { banner(text, sub, t); },
   noise(actor, x, z, loud = 1) {
     game.noises.push({ actor, x, z, y: actor.y, loud, t: game.now });
   },
@@ -154,12 +156,13 @@ const game = {
     victim.x += Math.sin(a) * 0.7;
     victim.z += Math.cos(a) * 0.7;
     world.resolve(victim, victim.radius);
-    if (victim.brain && victim.brain.onHit) victim.brain.onHit("shove");
+    const bonus = victim.brain && victim.brain.onHit ? victim.brain.onHit("shove", actor) : null;
     if (victim.brain && victim.brain.rival) victim.brain.wronged(actor);
     if (victim === game.player && !victim.seat) victim.play("stumble", 0.4);
     game.chaosEvent(actor, victim.x, victim.z, "shove");
     game.noise(actor, victim.x, victim.z, 0.6);
     if (actor.brain && actor.brain.troublemaker) game.addChaos(3);
+    return bonus; // extra points for annoying a prefect
   },
   npcThrow(actor, victim) {
     actor.play("throw", 0.5);
@@ -171,7 +174,7 @@ const game = {
     spawnProjectile(actor, "paper", from, vel);
   },
   // ---- AI players (rivals.js)
-  chat(who, text) { chatLine(who.name, who.color, text); if (who.ch) game.say(who.ch, text, 2); },
+  chat(who, text, silent) { chatLine(who.name, who.color, text); if (who.ch && !silent) game.say(who.ch, text, 2); },
   popAt(ch, text, color) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z, ch.y, game.player.y) < 16) pop(ch.x, ch.y + 1.9, ch.z, text, color); },
   bang(ch) { if (dist2d(ch.x, ch.z, game.player.x, game.player.z, ch.y, game.player.y) < 9) Sound.play("bang"); },
   takeItem(ch, it) {
@@ -317,6 +320,7 @@ function updateOverlays(dt) {
     r.tag.style.display = show ? "block" : "none";
     if (show) { r.tag.style.left = s.x + "px"; r.tag.style.top = s.y + "px"; }
   }
+  for (const c of game.students) if (c.brain.prefect) prefectMark(c, layer, project, canCameraSee);
   // Teacher eyes: shows when a teacher can see you, and fills red as they notice you misbehaving.
   for (const t of game.teachers) {
     const b = t.brain;
@@ -502,7 +506,7 @@ function clearGame() {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
-    escape: 0, escapes: 0, graceUntil: 0,
+    escape: 0, escapes: 0, graceUntil: 0, snitchTip: false,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0 }, over: false, bellRung: false,
   });
   clearOverlays();
@@ -544,6 +548,14 @@ function startGame(mode) {
       c.brain.timer = rand(3, 15);
     }
   }
+
+  // One prefect for every open class
+  Object.keys(ROOMS).forEach((room, i) => {
+    const c = spawnChar(prefectLook(), 0, 0);
+    c.room = room;
+    c.brain = new PrefectBrain(c, game, { room, name: PREFECTS[i % PREFECTS.length] });
+    game.students.push(c);
+  });
 
   if (mode === "student") {
     for (const t of TEACHERS) {
@@ -787,11 +799,12 @@ function onProjectileHit(pr, c) {
     game.say(c, "Ow!", 1);
     return;
   }
-  c.brain.onHit("hit");
+  const bonus = c.brain.onHit("hit", owner);
   game.noise(owner, c.x, c.z, 0.7);
   if (owner === game.player && game.mode === "student") {
     game.stats.hits++;
-    addScore(50, c.x, c.y + 1.8, c.z);
+    if (bonus) addScore(bonus.pts, c.x, c.y + 1.8, c.z, bonus.label);
+    else addScore(50, c.x, c.y + 1.8, c.z);
   }
   if (owner.brain && owner.brain.troublemaker) game.addChaos(5);
   if (Math.random() < 0.5) Sound.play("laugh");
@@ -906,7 +919,7 @@ function makeNoise(p, dt) {
   let crowd = 0;
   const near = [];
   for (const s of game.students) {
-    if (s.brain.detention || ["carried", "flying", "dazed"].includes(s.pose) || dist2d(s.x, s.z, p.x, p.z, s.y, p.y) > 9) continue;
+    if (s.brain.detention || s.brain.prefect || ["carried", "flying", "dazed"].includes(s.pose) || dist2d(s.x, s.z, p.x, p.z, s.y, p.y) > 9) continue;
     const muffled = world.sightBlocked(s.x, s.z, p.x, p.z, s.y, p.y);
     crowd += muffled ? 0.5 : 1;
     if (!muffled) near.push(s);
@@ -976,10 +989,11 @@ function studentActions(p, dt, drumming) {
     const v = studentInFront(p, 1.4);
     if (v) {
       p.yaw = Math.atan2(v.x - p.x, v.z - p.z);
-      game.shove(p, v);
+      const bonus = game.shove(p, v);
       game.stats.shoves++;
       p.actingUntil = game.now + 0.9;
-      addScore(30, v.x, v.y + 1.6, v.z);
+      if (bonus) addScore(bonus.pts, v.x, v.y + 1.6, v.z, bonus.label);
+      else addScore(30, v.x, v.y + 1.6, v.z);
     }
   }
   if (!hint && p.pose === "stand" && studentInFront(p, 1.4)) hint = "Q: shove";
