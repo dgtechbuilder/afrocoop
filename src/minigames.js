@@ -271,7 +271,7 @@ export function createMinigames({ game, W, scene, camera, touch, Sound, itemMesh
       const b = t.brain;
       if (b.busy) continue;
       if (b.seesPlayer) return "look";
-      if (b.state === "board" && b.timer < 0.9 && dist2d(t.x, t.z, p.x, p.z, t.y, p.y) < 16 && !world.sightBlocked(t.x, t.z, p.x, p.z, t.y, p.y)) turn = true;
+      if (((b.state === "board" && b.timer < 0.9) || (b.state === "face" && b.turning)) && dist2d(t.x, t.z, p.x, p.z, t.y, p.y) < 16 && !world.sightBlocked(t.x, t.z, p.x, p.z, t.y, p.y)) turn = true;
     }
     return turn ? "turn" : null;
   }

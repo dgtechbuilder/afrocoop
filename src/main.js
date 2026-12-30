@@ -109,6 +109,7 @@ const game = {
   riot: 0,         // seconds of riot left
   riots: 0,        // riots so far: each one makes the next harder to start
   streak: 0,       // baskets in a row
+  unseenUntil: 0,  // no teacher was looking when you last threw or shoved, so turning round after it proves nothing
   graceUntil: 0,   // teachers ignore you for a moment after an escape
   stats: {},
 
@@ -148,11 +149,11 @@ const game = {
     return game.player.actingUntil > game.now;
   },
   // How fast a teacher's suspicion of the player grows, on top of the usual rules in ai.js
-  watchRate(rate, sees, teacher) {
-    if (sees && !rate && Mini.aim) rate = 0.5; // an arm in the air looks bad
-    if (Mini.playing === "dance") rate = Math.min(rate, 2.4); // time to hop down, if you are quick
+  watchRate(rate, watching, teacher) {
+    if (watching && !rate && Mini.aim) rate = 0.3; // an arm in the air looks bad
+    if (Mini.playing === "dance") rate = Math.min(rate, 1.4); // time to hop down, if you are quick
     if (game.riot > 0) rate *= 0.45; // too much going on
-    return rate * (1 + 0.35 * teacher.anger);
+    return rate * (1 + 0.2 * teacher.anger);
   },
   playerRunning() {
     return game.player.running;
@@ -553,7 +554,7 @@ function clearGame() {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
-    escape: 0, escapes: 0, graceUntil: 0, noEscape: false, rowdy: 0, riot: 0, riots: 0, streak: 0,
+    escape: 0, escapes: 0, graceUntil: 0, unseenUntil: 0, noEscape: false, rowdy: 0, riot: 0, riots: 0, streak: 0,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0, baskets: 0, bestStreak: 0, bandBest: 0, danceBest: 0 }, over: false, bellRung: false,
   });
   clearOverlays();
@@ -791,11 +792,17 @@ function playerThrow() {
   p.play("throw", 0.45);
   const pr = spawnProjectile(p, h.kind, plan.from, plan.vel);
   pr.wantBin = plan.target === "bin" || Mini.bins.some((b) => plan.path[plan.path.length - 1].distanceTo(b.mesh.position) < 2);
-  p.actingUntil = game.now + 0.9;
+  playerActed();
   if (game.now < game.graceUntil) return;
-  // Any teacher looking at you as you let go has caught you
-  const witness = game.teachers.find((t) => !t.brain.busy && t.brain.canSee(p));
+  // Any teacher who is watching you as you let go has caught you. One whose eyes only just reached you has not.
+  const witness = game.teachers.find((t) => !t.brain.busy && t.brain.watchingPlayer && t.brain.canSee(p));
   if (witness) catchPlayer(witness.brain, plan.target === "teacher");
+}
+// A throw or a shove. If no teacher can see it happen you have got away with it, even if one turns round just after.
+function playerActed() {
+  const p = game.player;
+  p.actingUntil = game.now + 0.9;
+  if (!game.teachers.some((t) => !t.brain.busy && t.brain.canSee(p))) game.unseenUntil = p.actingUntil;
 }
 function catchPlayer(teacherBrain, locked) {
   teacherBrain.detection = 0;
@@ -869,8 +876,7 @@ function onProjectileHit(pr, c) {
   game.chaosEvent(owner, c.x, c.z, "hit");
   if (c.isTeacher || c.isPlayerTeacher) {
     const byPlayer = owner === game.player && game.mode === "student";
-    // Seen doing it (when you threw, or because they turned round in time): caught, and no way out of the carry
-    if (byPlayer && !game.playerCaughtBy && game.now >= game.graceUntil && c.brain && !c.brain.busy && c.brain.canSee(owner)) catchPlayer(c.brain, true);
+    // Being seen is decided when you let go (playerThrow): turning round while the paper is in the air is too late
     const seen = byPlayer && !!game.playerCaughtBy;
     if (seen && !game.noEscape) { game.noEscape = true; banner("CAUGHT!", "You hit a teacher. No way out of this one", 2.8); }
     if (c.brain && c.brain.onHit) c.brain.onHit(owner.x, owner.z, byPlayer && !seen);
@@ -1132,7 +1138,7 @@ function studentActions(p, dt, drumming) {
       game.shove(p, v);
       game.stats.shoves++;
       Mini.rowdy(3);
-      p.actingUntil = game.now + 0.9;
+      playerActed();
       addScore(30, v.x, v.y + 1.6, v.z);
     }
   }

@@ -16,6 +16,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const angleTo = (from, x, z) => Math.atan2(x - from.x, z - from.z);
 
+const CASUAL = 2.4; // teachers take a moment to notice, so the AI players push their luck by this much and still get caught at times
 // react: seconds to notice a teacher. bold: willingness to act while it is risky. aim: throw spread in metres.
 // pest: how much they like picking on you. drum: how much they like drumming. chat: how talkative they are.
 export const CAST = [
@@ -91,7 +92,7 @@ export class RivalBrain extends StudentBrain {
     for (const t of this.game.teachers) {
       const b = t.brain;
       if (b.busy) continue;
-      if (b.canSee(this.ch, 14, 1.0)) seen = true;
+      if (b.canSee(this.ch)) seen = true;
       // a teacher who has just started writing on the board is the best moment there is; it does not last
       const at = this.writing.get(t) || 0;
       this.writing.set(t, b.state === "board" ? at + dt : 0);
@@ -100,7 +101,7 @@ export class RivalBrain extends StudentBrain {
     this.dangerT = seen ? this.dangerT + dt : 0;
     this.safeT = seen ? 0 : this.safeT + dt;
     const was = this.alert;
-    if (this.dangerT > this.p.react * (1 + this.mood * 0.5)) this.alert = true;
+    if (this.dangerT > this.p.react * CASUAL * (1 + this.mood * 0.5)) this.alert = true;
     else if (this.safeT > 0.35 + (1 - this.p.bold) * 0.6) this.alert = false;
     if (!was && this.alert && this.game.now < this.ch.actingUntil + 1.2) this.talk("close");
   }
