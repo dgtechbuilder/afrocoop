@@ -28,6 +28,7 @@ Blend in. Score chaos points without a teacher seeing you do it.
 - One noise won't bother a teacher. Keep drumming and after about five seconds they turn round, and if you still don't stop they come over.
 - Each class has a prefect, the only student in a blazer. If they see you misbehave, a notebook 📝 fills over their head, then they walk over to tell the teacher 📢. The teacher then watches you closely for 12 seconds. Throw something at the prefect or shove them on the way and they forget it.
 - Annoy a prefect three times or so and they lose their temper 💢 and stop watching for a while.
+- Points are **loose** until you sit still at a desk for a moment, which **banks** them. Banking ends your combo. Get thrown out and loose points are gone, and only banked points count at the bell. The AI players follow the same rule.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
 - Hold throw to aim. The dotted line shows where the paper will land: green for the dustbin, orange for a teacher, yellow for a classmate. Empty hands at a desk? The same button tears out a page first. A raised arm slowly makes a watching teacher suspicious.

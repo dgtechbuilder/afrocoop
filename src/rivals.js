@@ -65,7 +65,7 @@ export class RivalBrain extends StudentBrain {
     super(ch, game, {});
     this.rival = true;
     this.p = persona; this.name = persona.name; this.color = persona.color;
-    this.score = 0; this.combo = 0; this.comboT = 0; this.strikes = 0; this.hits = 0;
+    this.score = 0; this.loose = 0; this.calmT = 0; this.combo = 0; this.comboT = 0; this.strikes = 0; this.hits = 0;
     this.held = null; this.caughtBy = null; this.grudge = null; this.mood = 0;
     this.dangerT = 0; this.safeT = 1; this.alert = false; this.exposed = false; this.reckless = false; this.writing = new Map();
     this.plan = null; this.planT = 0; this.drumming = 0; this.drumTick = 0; this.drumPts = 0;
@@ -81,7 +81,7 @@ export class RivalBrain extends StudentBrain {
   award(base, label) {
     this.combo++; this.comboT = 6;
     const pts = Math.round(base * (1 + Math.min(4, this.combo - 1) * 0.5));
-    this.score += pts;
+    this.loose += pts;
     this.game.popAt(this.ch, `+${pts}${label ? " " + label : ""}`, this.color);
   }
 
@@ -119,11 +119,22 @@ export class RivalBrain extends StudentBrain {
     if (this.state === "stalk") { this.state = "idle"; this.timer = 0.5; }
   }
 
+  // Same rule as you: points are loose until they sit still, and being thrown out drops them.
+  bank(dt) {
+    const still = this.ch.pose === "sit" && this.drumming <= 0 && this.game.now > this.ch.actingUntil;
+    this.calmT = still && this.loose >= 1 ? this.calmT + dt : 0;
+    if (this.calmT < 1.6) return;
+    this.score += this.loose; this.loose = 0; this.calmT = 0; this.combo = 0;
+  }
+  // Bold players carry more before they cash in, and everyone wants to be sat down before the bell
+  get wantsToBank() { return this.loose > 90 + this.p.bold * 260 || (this.loose > 0 && this.game.timeLeft < 28); }
+
   // Whenever they are at a loose end (arrived, bored of a seat) they pick something to do.
   chooseNext() {
     const g = this.game, ch = this.ch;
     this.plan = null;
     if (this.grudge && g.now > this.grudgeT) this.grudge = null;
+    if (this.wantsToBank) return this.sitDown(false);
     if (this.alert && Math.random() > this.p.bold) return this.blend();
     if (!this.held) {
       if (Math.random() < this.p.drum * 0.6) return this.sitDown(true);
@@ -186,6 +197,7 @@ export class RivalBrain extends StudentBrain {
     if (!this.free) return;
     this.sense(dt);
     // mood: 0 relaxed, 1 desperate for points
+    this.bank(dt);
     const top = Math.max(g.score, ...g.rivals.map((r) => r.brain.score));
     this.mood = Math.max(0, Math.min(1, (top - this.score - 200) / 900)) * Math.min(1, g.elapsed / 120);
     if (this.state === "stalk") this.stalking(dt);
@@ -252,7 +264,7 @@ export class RivalBrain extends StudentBrain {
     ch.actingUntil = g.now + 0.35;
     if (this.drumTick <= 0) {
       this.drumTick = 0.4; g.noise(ch, ch.x, ch.z, 1); g.bang(ch);
-      this.score += 5 * (1 + Math.min(4, Math.max(0, this.combo - 1)) * 0.5);
+      this.loose += 5 * (1 + Math.min(4, Math.max(0, this.combo - 1)) * 0.5);
     }
     if (this.drumPts <= 0) { this.drumPts = 1.6; g.chaosEvent(ch, ch.x, ch.z, "noise"); this.award(15, "drum"); }
     if (this.alert || this.drumming <= 0 || (this.exposed && !this.reckless && (this.nervous = (this.nervous || 0) + dt) > this.p.react)) { this.stopDrum(); this.nervous = 0; }
@@ -269,7 +281,7 @@ export class RivalBrain extends StudentBrain {
     this.talk("caught", true);
   }
   landed() { // thrown out into the yard; true if that was the third strike
-    this.strikes++; this.caughtBy = null; this.ch.action = null; this.alert = false; this.dangerT = 0;
+    this.strikes++; this.loose = 0; this.calmT = 0; this.caughtBy = null; this.ch.action = null; this.alert = false; this.dangerT = 0;
     this.state = "idle"; this.timer = rand(0.4, 1.6);
     if (this.strikes >= 3) { this.gone = true; this.talk("out", true); return true; }
     this.talk("back");

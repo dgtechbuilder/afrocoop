@@ -72,6 +72,7 @@ const items = W.itemSpots.map((s) => {
 
 // ---------------------------------------------------------------- game state
 const game = {
+  get timeLeft() { return PERIOD - game.elapsed; },
   world,
   seats: W.seats,
   // Students only sit in their own class
@@ -94,6 +95,8 @@ const game = {
   score: 0,
   combo: 0,
   comboT: 0,
+  loose: 0,      // points you have earned but not banked: sit still at a desk to keep them
+  calmT: 0,      // how long you have been sitting innocently, on the way to banking
   strikes: 0,
   chaos: 0,
   caughtCount: 0,
@@ -448,8 +451,9 @@ function updateHUD() {
     $("chaos-fill").style.width = game.rowdy + "%";
     $("chaos-wrap").classList.toggle("riot", game.riot > 0);
     const mult = comboMult();
-    $("hud-left").innerHTML = `<div class="label">CHAOS POINTS</div><div class="big">${Math.floor(game.score)}</div>` +
-      (game.combo > 1 ? `<div class="combo">Combo x${mult.toFixed(1)}</div>` : "");
+    $("hud-left").innerHTML = `<div class="label">BANKED POINTS</div><div class="big">${Math.floor(game.score)}</div>` +
+      (game.loose >= 1 ? `<div class="loose${game.calmT > 0 ? " banking" : ""}"><i style="width:${Math.min(100, (game.calmT / BANK_TIME) * 100)}%"></i><span>+${Math.floor(game.loose)} ${game.calmT > 0 ? "banking…" : "loose"}</span></div>` : "") +
+      (game.combo > 1 ? `<div class="combo">Combo x${mult.toFixed(1)}<i style="width:${Math.max(0, Math.min(100, (game.comboT / 6) * 100))}%"></i></div>` : "");
     $("hud-right").innerHTML = `<div class="label">CAUGHT</div><div class="strikes">${[0, 1, 2].map((i) => `<span class="${i < game.strikes ? "on" : ""}">📛</span>`).join("")}</div>` +
       `<div class="label" style="margin-top:4px">${game.held ? "Holding: " + game.held.kind : "Hands empty"}</div>` +
       (game.stats.baskets ? `<div class="label">Baskets: ${game.stats.baskets}${game.streak > 1 ? ` · ${game.streak} in a row` : ""}</div>` : "");
@@ -556,7 +560,7 @@ function clearGame() {
   if (game.held) { game.held.mesh.removeFromParent(); }
   Object.assign(game, {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
-    now: 0, elapsed: 0, score: 0, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
+    now: 0, elapsed: 0, score: 0, loose: 0, calmT: 0, bankTip: false, bellTip: false, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
     calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
     escape: 0, escapes: 0, graceUntil: 0, unseenUntil: 0, noEscape: false, snitchTip: false, rowdy: 0, riot: 0, riots: 0, streak: 0,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0, baskets: 0, bestStreak: 0, bandBest: 0, danceBest: 0 }, over: false, bellRung: false,
@@ -691,6 +695,12 @@ function startGame(mode) {
   if (!touch.on && !window.Pad?.active) canvas.requestPointerLock?.();
 }
 
+// An honest look at how near the next place up was. Nothing is rounded in your favour.
+function soClose(table, place) {
+  if (place < 2) return "";
+  const up = table[place - 2], gap = Math.max(1, Math.ceil(up.score - game.score)), pct = up.score > 0 ? Math.max(0, Math.min(99, Math.floor((game.score / up.score) * 100))) : 0;
+  return `<div class="so-close"><span>${gap} point${gap === 1 ? "" : "s"} behind ${up.name}</span><div><i style="width:${pct}%"></i></div></div>`;
+}
 function endGame(title, sub) {
   game.over = true;
   game.running = false;
@@ -702,7 +712,7 @@ function endGame(title, sub) {
   const table = game.mode === "student" ? standings() : [];
   const place = table.findIndex((r) => r.me) + 1;
   $("end-stats").innerHTML = game.mode === "student"
-    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Baskets: ${s.baskets} (best run ${s.bestStreak}) · Desk Band: ${s.bandBest} in a row · Best dance: ${s.danceBest}<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
+    ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Banked points: <b>${Math.floor(game.score)}</b>${game.loose >= 1 ? ` · left loose: ${Math.floor(game.loose)}` : ""}<br>${soClose(table, place)}Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Baskets: ${s.baskets} (best run ${s.bestStreak}) · Desk Band: ${s.bandBest} in a row · Best dance: ${s.danceBest}<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
     : `Troublemakers caught: <b>${game.caughtCount} / ${CATCH_GOAL}</b><br>Grabbed without proof: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
   $("end").classList.remove("hidden");
   $("hud").classList.add("hidden");
@@ -768,11 +778,35 @@ function comboMult() {
   return (1 + Math.min(4, Math.max(0, game.combo - 1)) * 0.5) * (game.riot > 0 ? 2 : 1);
 }
 // flat: the combo doesn't multiply it (mini games have their own streaks), but a riot still does
+// Points are loose until you bank them by sitting still at a desk. Banking ends your combo, so it is always a
+// choice: cash in now, or push for one more hit at a higher multiplier. Being thrown out drops what is loose.
+const BANK_TIME = 1.6;
+function updateBank(dt) {
+  const p = game.player;
+  const still = p.pose === "sit" && game.now > p.actingUntil && !Mini.playing && !Mini.aim && !game.held && !game.playerCaughtBy;
+  game.calmT = still && game.loose >= 1 ? game.calmT + dt : 0;
+  if (game.calmT >= BANK_TIME) {
+    const pts = Math.floor(game.loose);
+    game.score += pts;
+    game.loose = 0; game.calmT = 0; game.combo = 0;
+    game.stats.banked = Math.max(game.stats.banked || 0, pts);
+    pop(p.x, p.y + 1.9, p.z, `BANKED ${pts}`, "#7be08a");
+    Sound.play("win");
+  }
+  if (!game.bankTip && game.loose >= 100) { game.bankTip = true; banner("LOOSE POINTS!", "Sit still at a desk to bank them", 2.6); }
+  if (!game.bellTip && game.loose >= 1 && PERIOD - game.elapsed < 20) { game.bellTip = true; banner("20 SECONDS!", "Only banked points count at the bell", 2.6); }
+}
+function loseLoose() {
+  const lost = Math.floor(game.loose), p = game.player;
+  game.loose = 0; game.calmT = 0; game.combo = 0;
+  if (lost) pop(p.x, p.y + 2, p.z, `Lost ${lost}`, "#ff8a70");
+  return lost;
+}
 function addScore(base, x, y, z, label, flat = false) {
   game.combo++;
   game.comboT = 6;
   const pts = Math.round(base * (flat ? (game.riot > 0 ? 2 : 1) : comboMult()));
-  game.score += pts;
+  game.loose += pts;
   pop(x, y, z, `+${pts}${label ? " " + label : ""}`);
   if (game.combo > 1) Sound.play("combo", Math.min(6, game.combo));
 }
@@ -1170,7 +1204,7 @@ function studentActions(p, dt, drumming) {
       drumNoiseT = 0.4;
       Sound.play("bang");
       game.noise(p, p.x, p.z, 1);
-      game.score += 5 * comboMult();
+      game.loose += 5 * comboMult();
       Mini.rowdy(1);
     }
     if (drumEventT <= 0) {
@@ -1310,12 +1344,13 @@ function updateCarried(c, dt) {
       if (c.brain && c.brain.rival && c.brain.landed()) chatLine("", "", `${c.brain.name} has detention for the rest of the lesson`);
       if (c === game.player) {
         game.strikes++;
+        const lost = loseLoose();
         game.playerCaughtBy = null;
         c.action = null;
         if (game.strikes >= MAX_STRIKES) {
           setTimeout(() => endGame("Sent home!", `Caught ${MAX_STRIKES} times. Your parents have been called. Rank: ${studentRank(game.score)}`), 1200);
         } else {
-          banner(`Strike ${game.strikes}`, "Sneak back up to class and keep it subtle", 2.4);
+          banner(`Strike ${game.strikes}`, lost ? `You lost ${lost} loose points` : "Sneak back up to class and keep it subtle", 2.8);
         }
       }
     }
@@ -1410,6 +1445,7 @@ function update(dt) {
   game.elapsed += dt;
   game.comboT -= dt;
   if (game.comboT <= 0) game.combo = 0;
+  if (game.mode === "student") updateBank(dt);
   if (bannerT > 0) {
     bannerT -= dt;
     if (bannerT <= 0) $("banner").classList.remove("show");

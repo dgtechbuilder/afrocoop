@@ -415,7 +415,7 @@ export function createMinigames({ game, W, scene, camera, touch, Sound, itemMesh
       p.actingUntil = Math.min(p.actingUntil, game.now);
       if (keep && m.pot >= 5) {
         game.stats.danceBest = Math.max(game.stats.danceBest, Math.round(m.pot));
-        addScore(Math.round(m.pot), p.x, p.y + 1.9, p.z, "banked!", true);
+        addScore(Math.round(m.pot), p.x, p.y + 1.9, p.z, "kept!", true);
       } else if (m.pot >= 5) pop(p.x, p.y + 2.2, p.z, `Lost ${Math.round(m.pot)}`, "#ff8a70");
     }
     if (p && ["dance", "bang"].includes(p.acting)) p.action = null;
