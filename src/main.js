@@ -1209,7 +1209,7 @@ function teacherActions(p, dt) {
         s.brain.drumT = 0;
       } else {
         game.say(s, pick(LINES.innocent), 1.8);
-        game.say(p, "Hmm...", 1);
+        game.say(p, "No proof...", 1.4); // the same for everyone, so a wrong moment gives nothing away
         game.stats.wrong++;
         game.addChaos(8);
         game.grabCd = 2.5;
