@@ -22,11 +22,14 @@ python3 -m http.server 8000
 Blend in. Score chaos points without a teacher seeing you do it.
 
 - A teacher's 👁 appears over their head when they can see you, and fills red as they notice you misbehaving.
-- Teachers writing on the board have their backs to the class. That's your moment.
+- At least half of every class are troublemakers too. They throw paper, drum and shove when no teacher is looking, which is good cover.
+- Teachers writing on the board have their backs to the class. That's your moment: if a teacher's head is turned away, you can throw, shove or drum. Turning round after you let go is too late to catch you.
+- A teacher has to look at you for about half a second before anything counts, so there is time to stop when the 👁 appears. Suspicion fades quickly once they look away.
+- One noise won't bother a teacher. Keep drumming and after about five seconds they turn round, and if you still don't stop they come over.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
 - Hold throw to aim. The dotted line shows where the paper will land: green for the dustbin, orange for a teacher, yellow for a classmate. Empty hands at a desk? The same button tears out a page first. A raised arm slowly makes a watching teacher suspicious.
-- If a teacher is looking at you as you let go, you're caught on the spot.
+- If a teacher is watching you as you let go, you're caught on the spot.
 - Hitting a teacher is worth the most. If they didn't see who threw it they get angrier (three levels): they watch further and wider, notice faster and run faster. If they did see, you're carried out and shouting won't save you.
 - Caught? While the teacher carries you, tap R to get the class shouting. Fill the noise meter before you reach the yard and the teacher drops you: no strike, and 100 bonus points. Classmates nearby make each tap count for more, so start early. It gets harder each time.
 - Thrown out three times and you're sent home. The lesson lasts four minutes.
@@ -40,12 +43,12 @@ Blend in. Score chaos points without a teacher seeing you do it.
 
 ### As a teacher
 
-Three troublemakers are hidden among thirty students. They only act up when you're not looking.
+At least half of every class are troublemakers, and never fewer than three. They only act up when you're not looking.
 
 - Watch for students drumming or throwing, and for where everyone else turns to look.
-- Grab a student (E). If they're guilty, carry them down to the cafeteria and put them in detention (E again). Grabbing an innocent student adds to the chaos.
+- Grab a student (E). A grab only counts within 12 seconds of them doing something, so catch them in the act. Then carry them down to the cafeteria and put them in detention (E again). Grabbing someone without proof adds to the chaos.
 - Shout "Silence!" (R) to calm everyone near you for a few seconds.
-- Catch all three before the class chaos meter fills up.
+- Catch six before the class chaos meter fills up.
 
 ### Controls
 
