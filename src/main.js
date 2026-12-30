@@ -3,13 +3,15 @@
 import * as THREE from "three";
 import { buildWorld, addLights, CLASSES, ROOMS, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
 import { Character, randomStudentLook, prefectLook, teacherLook } from "./character.js";
-import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
+import { REACH, StudentBrain, TeacherBrain, LINES } from "./ai.js";
 import { CAST, troubleCast, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
 import { PREFECTS, PrefectBrain, prefectMark } from "./prefect.js";
 import { dist2d } from "./nav.js";
 import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
 import { FollowCamera } from "./camera.js";
+
+const { Feel } = window; // screen effects setting and best scores (feel.js)
 import { createMinigames } from "./minigames.js";
 
 const PERIOD = 240; // seconds in one lesson period
@@ -178,6 +180,7 @@ const game = {
   shove(actor, victim) {
     actor.play("shove", 0.4);
     Sound.play("shove");
+    if (actor === game.player) { Sound.play("knock"); Feel.kick(0, -1, 0.07); }
     const a = Math.atan2(victim.x - actor.x, victim.z - actor.z);
     world.slide(victim, Math.sin(a) * 0.7, Math.cos(a) * 0.7, victim.radius);
     const bonus = victim.brain && victim.brain.onHit ? victim.brain.onHit("shove", actor) : null;
@@ -241,7 +244,15 @@ const game = {
     const mocker = game.rivals.find((r) => r.brain.free && Math.random() < r.brain.p.chat * 0.6);
     if (mocker) setTimeout(() => { if (game.running) chatLine(mocker.brain.name, mocker.brain.color, talkLine("youCaught")); }, 900);
   },
+  // The teacher's hands are out. The last part of the reach is the moment to duck, and it shrinks every time.
+  reaching(brain) {
+    const width = 0.32 / (1 + 0.4 * (game.stats.ducks || 0));
+    game.duck = { brain, open: REACH - width, tried: false };
+    Sound.play("reach");
+    bannerT = 0; $("banner").classList.remove("show"); // clear the view for the prompt
+  },
   pickUp(carrier, target) {
+    if (target === game.player) game.duck = null;
     if (target.brain && target.brain.seat) target.brain.standUp();
     for (const s of game.seats) if (s.reserved === target) s.reserved = null;
     target.path = null;
@@ -422,6 +433,7 @@ function prompt(text) {
     // keyboard hints become button hints on touch screens
     text = text.replace(/^E: /, "USE: ").replace(/Click or F: /, "THROW: ").replace(/^G: start a Desk Band/, "BAND: start a Desk Band").replace(/^G: dance/, "DANCE: dance").replace(/^Q: /, "SHOVE: ").replace(/^Hold R: /, "Hold DRUM: ").replace(/ \(R\)$/, "");
   }
+  $("prompt").classList.remove("now");
   if (text && window.Pad?.active) {
     const n = (i) => Pad.name(i) + ": ";
     text = text.replace(/^E: /, n(0)).replace(/Click or F: /, n(2)).replace(/^G: /, n(5)).replace(/ · Q: /, " · " + n(1)).replace(/^Q: /, n(1)).replace(/^Hold R: /, "Hold " + n(3));
@@ -458,14 +470,14 @@ function updateHUD() {
       `<div class="label" style="margin-top:4px">${game.held ? "Holding: " + game.held.kind : "Hands empty"}</div>` +
       (game.stats.baskets ? `<div class="label">Baskets: ${game.stats.baskets}${game.streak > 1 ? ` · ${game.streak} in a row` : ""}</div>` : "");
     const danger = Math.max(0, ...game.teachers.map((t) => t.brain.detection));
-    $("vignette").style.opacity = game.playerCaughtBy ? 0.8 : danger * 0.9;
+    $("vignette").style.opacity = Feel.flash(game.playerCaughtBy ? 0.8 : danger * 0.9);
   } else {
     $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS CAUGHT</div><div class="big">${game.caughtCount} / ${CATCH_GOAL}</div>` +
       `<div class="label">Grabs without proof: ${game.stats.wrong || 0}</div>`;
     $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : `Ready (${window.Pad?.active ? Pad.name(3) : "R"})`)}</div>`;
     $("chaos-label").textContent = "CLASS CHAOS";
     $("chaos-fill").style.width = game.chaos + "%";
-    $("vignette").style.opacity = game.chaos > 70 ? (game.chaos - 70) / 40 : 0;
+    $("vignette").style.opacity = Feel.flash(game.chaos > 70 ? (game.chaos - 70) / 40 : 0);
   }
 }
 
@@ -561,7 +573,7 @@ function clearGame() {
   Object.assign(game, {
     chars: [], students: [], teachers: [], rivals: [], boardT: -1, projectiles: [], events: [], noises: [],
     now: 0, elapsed: 0, score: 0, loose: 0, calmT: 0, bankTip: false, bellTip: false, combo: 0, comboT: 0, strikes: 0, chaos: 0, caughtCount: 0,
-    calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
+    duck: null, calmUntil: 0, shoutCd: 0, grabCd: 0, playerCaughtBy: null, playerCarrying: null, held: null,
     escape: 0, escapes: 0, graceUntil: 0, unseenUntil: 0, noEscape: false, snitchTip: false, rowdy: 0, riot: 0, riots: 0, streak: 0,
     stats: { hits: 0, teacherHits: 0, shoves: 0, drumSecs: 0, wrong: 0, baskets: 0, bestStreak: 0, bandBest: 0, danceBest: 0 }, over: false, bellRung: false,
   });
@@ -921,6 +933,7 @@ function onProjectileHit(pr, c) {
   if (owner.brain && owner.brain.rival) owner.brain.landedHit(c);
   game.chaosEvent(owner, c.x, c.z, "hit");
   if (c.isTeacher || c.isPlayerTeacher) {
+    if (owner === game.player) { Sound.play("knock"); Feel.kick(0, 1, 0.09); }
     const byPlayer = owner === game.player && game.mode === "student";
     // Being seen is decided when you let go (playerThrow): turning round while the paper is in the air is too late
     const seen = byPlayer && !!game.playerCaughtBy;
@@ -943,6 +956,11 @@ function onProjectileHit(pr, c) {
     game.say(c, "Ow!", 1);
     return;
   }
+  if (c.pose === "stand") { // paper is light: a small knock the way it was going
+    const v = Math.hypot(pr.vel.x, pr.vel.z) || 1;
+    world.slide(c, (pr.vel.x / v) * 0.2, (pr.vel.z / v) * 0.2, c.radius);
+  }
+  if (owner === game.player) { Sound.play("knock"); Feel.kick(0, 1, 0.05); }
   const bonus = c.brain.onHit("hit", owner);
   game.noise(owner, c.x, c.z, 0.7);
   if (owner === game.player && game.mode === "student") {
@@ -1018,6 +1036,7 @@ function updatePlayer(dt) {
     return;
   }
   if (!game.playerFree() && !p.isPlayerTeacher) {
+    if (game.duck) { duckAway(p); return; }
     prompt(game.playerCaughtBy ? "Busted! The teacher is coming for you..." : "");
     return;
   }
@@ -1125,6 +1144,27 @@ function escapeCarry(p) {
   Sound.play("ooh");
   Sound.play("win");
   banner("DROPPED!", "The class saved you. Blend in, quick!", 2.2);
+}
+
+// Shove at the right moment while the teacher reaches and you slip under their arms. Too early and they have you.
+function duckAway(p) {
+  const d = game.duck, now = d.brain.reachT >= d.open;
+  prompt(d.tried ? "Too early!" : now ? "Q: DUCK!" : "Wait for it...");
+  $("prompt").classList.toggle("now", now && !d.tried);
+  if (!pressed.has("KeyQ") || d.tried) return;
+  if (!now) { d.tried = true; Sound.play("wrong"); return; }
+  const t = d.brain.ch;
+  game.duck = null;
+  game.playerCaughtBy = null;
+  game.graceUntil = game.now + 4;
+  game.stats.ducks = (game.stats.ducks || 0) + 1;
+  world.slide(p, Math.sin(t.yaw + Math.PI / 2) * 0.9, Math.cos(t.yaw + Math.PI / 2) * 0.9, p.radius);
+  p.play("duck", 0.45);
+  d.brain.dropTarget();
+  t.play("stumble", 0.5);
+  addScore(80, t.x, t.y + 2.4, t.z, "DUCKED!");
+  Sound.play("ooh");
+  banner("DUCKED!", "Get away and blend in", 1.8);
 }
 
 function studentActions(p, dt, drumming) {
@@ -1373,6 +1413,7 @@ function updateCarried(c, dt) {
 // ---------------------------------------------------------------- camera
 const focus = new THREE.Vector3();
 let aimRise = 0;
+const nudge = { y: 0 };
 function updateCamera(dt) {
   const p = game.player;
   const s = p.root.scale.y;
@@ -1389,6 +1430,10 @@ function updateCamera(dt) {
   const indoors = zoneOf(p.x, p.z, p.y) !== "yard" && zoneOf(p.x, p.z, p.y) !== "cafeteria";
   sunlight.follow(p.x, p.z);
   cam.update(dt, focus, { indoors, chars: game.chars, self: p });
+  // A small nudge when your own hits land (screen effects setting)
+  nudge.y *= Math.exp(-dt * 11);
+  if (Feel.ky) { nudge.y = Feel.ky; Feel.kx = Feel.ky = 0; }
+  camera.position.y += nudge.y;
   updateDetail(game.chars, camera.position);
   hideUnseen(game.chars);
 }
