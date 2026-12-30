@@ -22,6 +22,7 @@ python3 -m http.server 8000
 Blend in. Score chaos points without a teacher seeing you do it.
 
 - A teacher's 👁 appears over their head when they can see you, and fills red as they notice you misbehaving.
+- At least half of every class are troublemakers too. They throw paper, drum and shove when no teacher is looking, which is good cover.
 - Teachers writing on the board have their backs to the class. That's your moment.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
@@ -40,12 +41,12 @@ Blend in. Score chaos points without a teacher seeing you do it.
 
 ### As a teacher
 
-Three troublemakers are hidden among thirty students. They only act up when you're not looking.
+At least half of every class are troublemakers, and never fewer than three. They only act up when you're not looking.
 
 - Watch for students drumming or throwing, and for where everyone else turns to look.
-- Grab a student (E). If they're guilty, carry them down to the cafeteria and put them in detention (E again). Grabbing an innocent student adds to the chaos.
+- Grab a student (E). A grab only counts within 12 seconds of them doing something, so catch them in the act. Then carry them down to the cafeteria and put them in detention (E again). Grabbing someone without proof adds to the chaos.
 - Shout "Silence!" (R) to calm everyone near you for a few seconds.
-- Catch all three before the class chaos meter fills up.
+- Catch six before the class chaos meter fills up.
 
 ### Controls
 

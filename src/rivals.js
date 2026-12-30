@@ -27,6 +27,17 @@ export const CAST = [
   { name: "KofiClutch", color: "#9a7d0a", react: 0.4, bold: 0.3, aim: 0.24, pest: 0.3, drum: 0.3, chat: 0.6 },
 ];
 
+// Troublemakers beyond the named cast, so any number can hide in the crowd
+const EXTRA_NAMES = ["Baraka", "Chidi", "Akinyi", "Thabo", "Efua", "Juma", "Nia", "Kofi", "Wairimu", "Sekou", "Lindiwe", "Otieno", "Amina", "Tunde", "Zawadi", "Musa", "Adjoa", "Kamau", "Fatou", "Sizwe"];
+const EXTRA_COLORS = ["#8e44ad", "#c0392b", "#1e8449", "#2e5fa8", "#d35400", "#9a7d0a"];
+export function troubleCast(n) {
+  const named = [...CAST].sort(() => Math.random() - 0.5), names = [...EXTRA_NAMES].sort(() => Math.random() - 0.5);
+  return Array.from({ length: n }, (_, i) => named[i] || {
+    name: names[(i - named.length) % names.length], color: EXTRA_COLORS[i % EXTRA_COLORS.length],
+    react: rand(0.3, 0.8), bold: rand(0.12, 0.6), aim: rand(0.15, 0.5), pest: rand(0.15, 0.5), drum: rand(0.2, 0.7), chat: rand(0.2, 0.9),
+  });
+}
+
 const TALK = {
   start: ["gl hf", "I'm taking first place today", "nobody snitch", "back row gang"],
   hit: ["headshot", "haha got him", "that's how you do it", "clean"],
@@ -266,13 +277,17 @@ export class RivalBrain extends StudentBrain {
 }
 
 // ---------------------------------------------------------------- hidden troublemakers (you are the teacher)
+const RED_HANDED = 12; // seconds after an act during which you can prove it was them
 export class HiderBrain extends StudentBrain {
   constructor(ch, game, persona) {
     super(ch, game, { troublemaker: true });
     this.p = persona; this.name = persona.name; this.color = persona.color;
     this.heat = 0; // how watched they feel, 0 to 1
+    this.redUntil = -1; // until when a grab counts: they were just up to something
     this.nearT = 0; this.lastD = 99; this.boltCd = 0; this.leaveT = 0; this.coverT = 0;
   }
+  get redHanded() { return this.game.now < this.redUntil; }
+  acted() { this.redUntil = this.game.now + RED_HANDED; }
   mates() { return this.game.students.filter((s) => s !== this.ch && s.brain.troublemaker && !s.brain.out); }
   quietLeave(run) { // wander off to somewhere the teacher is not looking
     const g = this.game, ch = this.ch, p = g.player;
@@ -309,7 +324,7 @@ export class HiderBrain extends StudentBrain {
     // 2. already drumming: stop when looked at, but only after noticing it
     if (this.drumT > 0) {
       this.drumT -= dt; this.noiseT = (this.noiseT || 0) - dt;
-      if (this.noiseT <= 0) { this.noiseT = 0.45; g.noise(ch, ch.x, ch.z, 1); g.addChaos(1.2); }
+      if (this.noiseT <= 0) { this.noiseT = 0.45; g.noise(ch, ch.x, ch.z, 1); g.trouble(1.2); this.acted(); }
       this.seenT = seen && d < 9 ? (this.seenT || 0) + dt : 0;
       if (this.seenT > this.p.react) this.drumT = 0;
       if (this.drumT <= 0) { this.drumT = 0; ch.action = null; this.seenT = 0; }
@@ -319,7 +334,7 @@ export class HiderBrain extends StudentBrain {
 
     // 3. make a distraction for a friend who is about to be grabbed
     const mates = this.mates();
-    if (this.chaosTimer > 2 && !seen && d > 7 && mates.some((m) => dist2d(m.x, m.z, p.x, p.z, m.y, p.y) < 2.6 && m.brain.heat > 0.3) && Math.random() < dt * 1.2) this.chaosTimer = 0.4;
+    if (this.chaosTimer > 2 && !seen && d > 7 && Math.random() < (dt * 2.4) / Math.max(2, mates.length) && mates.some((m) => dist2d(m.x, m.z, p.x, p.z, m.y, p.y) < 2.6 && m.brain.heat > 0.3)) this.chaosTimer = 0.4;
 
     this.chaosTimer -= dt * (g.calmUntil > g.now ? 0 : 1);
     if (this.chaosTimer > 0) return;
@@ -329,7 +344,8 @@ export class HiderBrain extends StudentBrain {
       if (mates.length && Math.random() < 0.3) pick(mates).brain.chaosTimer -= 1.5;
       return;
     }
-    this.chaosTimer = rand(7, 13) * Math.max(0.5, 1 - g.elapsed / 300);
+    this.chaosTimer = rand(18, 32) * Math.max(0.5, 1 - g.elapsed / 300);
+    this.acted();
     const victims = g.students.filter((s) => s !== ch && !s.brain.out && !s.brain.troublemaker && dist2d(s.x, s.z, ch.x, ch.z, s.y, ch.y) < 8 && !g.world.sightBlocked(ch.x, ch.z, s.x, s.z, ch.y, s.y));
     if (Math.random() < 0.2 + this.p.drum * 0.45 && (ch.pose === "sit" || g.nearDesk(ch.x, ch.z))) {
       this.drumT = rand(2, 4);

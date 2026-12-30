@@ -2,6 +2,7 @@
 import { dist2d } from "./nav.js";
 import { DETENTION, PATROL, zoneOf, ROOMS } from "./world.js";
 
+const NPC_LOUD = 0.4; // classmates drum quietly, so half a class of them does not keep every teacher on the move
 const CARRY_SPEED = 3.3; // about 17 seconds from a class down to detention
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -41,7 +42,7 @@ export class StudentBrain {
     this.speed = ch.walkSpeed;
     this.excitedUntil = 0;
     this.lastEvent = game.events.length;
-    this.chaosTimer = rand(8, 14);
+    this.chaosTimer = rand(6, 30); // spread out, so they do not all start together
     this.drumT = 0;
     this.out = false;
   }
@@ -211,43 +212,44 @@ export class StudentBrain {
     }
   }
 
-  // Hidden troublemakers (when you play the teacher) stir up chaos when your back is turned.
+  // Troublemakers misbehave whenever no teacher is looking. When you play the teacher they are HiderBrains (rivals.js),
+  // which are far more careful; this one is the everyday kind you sit among as a student.
+  watched() {
+    return this.game.teachers.some((t) => !t.brain.busy && t.brain.canSee(this.ch));
+  }
   mischief(dt) {
     const ch = this.ch;
     const g = this.game;
-    const p = g.player;
     if (this.drumT > 0) {
       this.drumT -= dt;
       this.noiseT = (this.noiseT || 0) - dt;
       if (this.noiseT <= 0) {
         this.noiseT = 0.45;
-        g.noise(ch, ch.x, ch.z, 1);
-        g.addChaos(1.2);
+        g.noise(ch, ch.x, ch.z, NPC_LOUD);
+        g.bang(ch);
+        if (this.watched()) this.drumT = 0;
       }
-      if (g.playerSees(ch) && dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y) < 7) this.drumT = Math.min(this.drumT, 0.3);
-      if (this.drumT <= 0) ch.action = null;
+      if (this.drumT <= 0) { this.drumT = 0; if (ch.acting === "drum") ch.action = null; }
       return;
     }
-    this.chaosTimer -= dt * (g.calmUntil > g.now ? 0 : 1);
+    this.chaosTimer -= dt;
     if (this.chaosTimer > 0) return;
-    if (g.playerSees(ch) || dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y) < 5) {
-      this.chaosTimer = rand(1, 3);
+    if (ch.action || this.state === "settle" || this.watched()) {
+      this.chaosTimer = rand(0.8, 2.5);
       return;
     }
-    const pace = Math.max(0.5, 1 - g.elapsed / 300);
-    this.chaosTimer = rand(7, 13) * pace;
-    const r = Math.random();
-    const victims = g.students.filter((s) => s !== ch && !s.brain.out && dist2d(s.x, s.z, ch.x, ch.z, s.y, ch.y) < 8 && !g.world.sightBlocked(ch.x, ch.z, s.x, s.z, ch.y, s.y));
-    if (r < 0.4 && (ch.pose === "sit" || g.nearDesk(ch.x, ch.z))) {
-      ch.play("drum", 3);
-      this.drumT = 3;
+    this.chaosTimer = rand(18, 32);
+    const victims = g.students.filter((s) => s !== ch && !s.brain.out && !s.brain.detention && !["carried", "flying"].includes(s.pose) && dist2d(s.x, s.z, ch.x, ch.z, s.y, ch.y) < 8 && !g.world.sightBlocked(ch.x, ch.z, s.x, s.z, ch.y, s.y));
+    if (Math.random() < 0.35 && (ch.pose === "sit" || g.nearDesk(ch.x, ch.z, ch.y))) {
+      this.drumT = rand(2, 3.5);
+      ch.play("drum", this.drumT);
       g.chaosEvent(ch, ch.x, ch.z, "noise");
     } else if (victims.length) {
       const v = pick(victims);
-      if (dist2d(v.x, v.z, ch.x, ch.z, v.y, ch.y) < 1.4 && ch.pose === "stand") {
+      if (dist2d(v.x, v.z, ch.x, ch.z, v.y, ch.y) < 1.4 && ch.pose === "stand" && v.pose === "stand") {
         g.shove(ch, v);
       } else {
-        ch.yaw = angleTo(ch, v.x, v.z);
+        if (ch.pose === "stand") ch.yaw = angleTo(ch, v.x, v.z);
         g.npcThrow(ch, v);
       }
     }

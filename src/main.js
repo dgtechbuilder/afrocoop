@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { buildWorld, addLights, CLASSES, zoneOf, DETENTION, FLOOR2, PATROL } from "./world.js";
 import { Character, randomStudentLook, teacherLook } from "./character.js";
 import { StudentBrain, TeacherBrain, LINES } from "./ai.js";
-import { CAST, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
+import { CAST, troubleCast, RivalBrain, HiderBrain, PartnerBrain, talkLine } from "./rivals.js";
 import { dist2d } from "./nav.js";
 import { propMesh, updateDetail } from "./models.js";
 import * as Sound from "./audio.js";
@@ -14,7 +14,10 @@ import { createMinigames } from "./minigames.js";
 const PERIOD = 240; // seconds in one lesson period
 const NPC_COUNT = 30;
 const MAX_STRIKES = 3;
-const TROUBLEMAKERS = 3;
+const CATCH_GOAL = 6; // troublemakers you must catch, as a teacher, to restore order
+// At least half of every class, and never fewer than three. The +1 leaves room for one more well-behaved student.
+const troubleIn = (classSize) => Math.min(classSize, Math.max(3, Math.ceil((classSize + 1) / 2)));
+const TROUBLE_WEIGHT = 0.45;
 const RIVALS = 3; // AI players competing with you when you play a student
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -122,6 +125,10 @@ const game = {
   addChaos(n) {
     if (game.mode === "teacher") game.chaos = Math.min(100, game.chaos + n);
   },
+  // One act by a hidden troublemaker. There are many of them, so each act counts for less.
+  trouble(n) {
+    game.addChaos(n * TROUBLE_WEIGHT);
+  },
   chaosNearby(x, z, self = game.player, y = self.y) {
     for (let i = game.events.length - 1; i >= 0; i--) {
       const e = game.events[i];
@@ -172,7 +179,7 @@ const game = {
     if (victim === game.player && !victim.seat) victim.play("stumble", 0.4);
     game.chaosEvent(actor, victim.x, victim.z, "shove");
     game.noise(actor, victim.x, victim.z, 0.6);
-    if (actor.brain && actor.brain.troublemaker) game.addChaos(3);
+    if (actor.brain && actor.brain.troublemaker) game.trouble(3);
   },
   npcThrow(actor, victim) {
     actor.play("throw", 0.5);
@@ -444,8 +451,8 @@ function updateHUD() {
     const danger = Math.max(0, ...game.teachers.map((t) => t.brain.detection));
     $("vignette").style.opacity = game.playerCaughtBy ? 0.8 : danger * 0.9;
   } else {
-    $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS OUT</div><div class="big">${game.caughtCount} / ${TROUBLEMAKERS}</div>` +
-      `<div class="label">Wrong grabs: ${game.stats.wrong || 0}</div>`;
+    $("hud-left").innerHTML = `<div class="label">TROUBLEMAKERS CAUGHT</div><div class="big">${game.caughtCount} / ${CATCH_GOAL}</div>` +
+      `<div class="label">Grabs without proof: ${game.stats.wrong || 0}</div>`;
     $("hud-right").innerHTML = `<div class="label">"SILENCE!" SHOUT</div><div class="big" style="font-size:20px">${game.shoutCd > 0 ? Math.ceil(game.shoutCd) + "s" : (touch.on ? "Ready" : `Ready (${window.Pad?.active ? Pad.name(3) : "R"})`)}</div>`;
     $("chaos-label").textContent = "CLASS CHAOS";
     $("chaos-fill").style.width = game.chaos + "%";
@@ -559,7 +566,29 @@ const TEACHERS = [
   { name: "Mr. Banda", room: null, look: { outfit: "trousers", shirt: "#d5f5e3", lower: "#8a7a5a", tieColor: "#1d3557", hair: "bald", book: "#6d214f" } },
 ];
 
+const OPEN_CLASSES = CLASSES.filter((c) => c.no && c.room).map((c) => c.no);
 const LOCKED_CLASSES = CLASSES.filter((c) => c.no && !c.room).map((c) => c.no);
+const SEATED = 22; // students who start at a desk, shared between the open classes
+
+// Who is in each class, and which of them are trouble. The AI players you race against count towards their class.
+function makeRoster(mode) {
+  const list = [];
+  const enrol = (classes, total, open) => {
+    for (let i = 0; i < total; i++) list.push({ no: classes[i % classes.length], open, role: "good" });
+  };
+  enrol(OPEN_CLASSES, SEATED, true);
+  enrol(LOCKED_CLASSES, NPC_COUNT - SEATED, false);
+  if (mode === "student") for (let i = 0; i < RIVALS; i++) list[i].role = "rival";
+  for (const no of [...OPEN_CLASSES, ...LOCKED_CLASSES]) {
+    const mates = list.filter((s) => s.no === no);
+    let need = troubleIn(mates.length);
+    for (const s of mates) {
+      if (need-- <= 0) break;
+      if (s.role === "good") s.role = mode === "teacher" ? "hider" : "trouble";
+    }
+  }
+  return list;
+}
 
 function startGame(mode) {
   clearGame();
@@ -571,16 +600,15 @@ function startGame(mode) {
 
   // Students: most at desks, some out in the gallery, cafeteria and yard
   const seats = [...game.seats].sort(() => Math.random() - 0.5);
-  const troubleIdx = new Set();
-  if (mode === "teacher") while (troubleIdx.size < TROUBLEMAKERS) troubleIdx.add(Math.floor(Math.random() * NPC_COUNT));
-  const cast = [...CAST].sort(() => Math.random() - 0.5);
-  for (let i = 0; i < NPC_COUNT; i++) {
+  const roster = makeRoster(mode);
+  const cast = mode === "teacher" ? troubleCast(NPC_COUNT) : [...CAST].sort(() => Math.random() - 0.5);
+  for (const { no, open, role } of roster) {
     // The seated ones belong to the class they sit in. Classes 7 and 8 are locked, so their students are out and about.
-    const seat = i < 22 ? seats.pop() : null;
-    const c = spawnChar(randomStudentLook(seat ? seat.no : pick(LOCKED_CLASSES)), 0, 0);
-    if (troubleIdx.has(i)) c.brain = new HiderBrain(c, game, cast.pop());
-    else if (mode === "student" && i < RIVALS) { c.brain = new RivalBrain(c, game, cast.pop()); game.rivals.push(c); }
-    else c.brain = new StudentBrain(c, game);
+    const seat = open ? seats.splice(seats.findIndex((s) => s.no === no), 1)[0] : null;
+    const c = spawnChar(randomStudentLook(no), 0, 0);
+    if (role === "hider") c.brain = new HiderBrain(c, game, cast.shift());
+    else if (role === "rival") { c.brain = new RivalBrain(c, game, cast.shift()); game.rivals.push(c); }
+    else c.brain = new StudentBrain(c, game, { troublemaker: role === "trouble" });
     game.students.push(c);
     if (seat) c.brain.sitAt(seat);
     else {
@@ -636,7 +664,7 @@ function startGame(mode) {
     const r = pick(game.rivals).brain;
     chatLine("", "", `${game.rivals.map((x) => x.brain.name).join(", ")} (AI players) joined`);
     setTimeout(() => { if (game.running) chatLine(r.name, r.color, talkLine("start")); }, 1800);
-  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Class 6 and call out what I see. Three AI players are hiding.");
+  } else chatLine("Mrs. Wanjiru", "#1e8449", "I'll watch Class 6 and call out what I see. More than half the school is up to something. Catch them in the act!");
 
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -646,7 +674,7 @@ function startGame(mode) {
   Sound.unlock();
   Sound.startAmbience();
   Sound.play("bell");
-  banner(mode === "student" ? "Lesson starts!" : "You're on duty!", mode === "student" ? "Cause chaos. Don't get caught." : "Find the 3 troublemakers.", 2.6);
+  banner(mode === "student" ? "Lesson starts!" : "You're on duty!", mode === "student" ? "Cause chaos. Don't get caught." : `Catch ${CATCH_GOAL} troublemakers in the act.`, 2.6);
   if (!touch.on && !window.Pad?.active) canvas.requestPointerLock?.();
 }
 
@@ -662,7 +690,7 @@ function endGame(title, sub) {
   const place = table.findIndex((r) => r.me) + 1;
   $("end-stats").innerHTML = game.mode === "student"
     ? `<div class="final">${table.map((r, i) => `<div class="${r.me ? "me" : ""}"><span>${ORD[i + 1]}</span><b style="color:${r.color}">${r.name}${r.me ? "" : " <i>AI</i>"}</b><span>${Math.floor(r.score)}</span></div>`).join("")}</div>You finished <b>${ORD[place]}</b><br>Chaos points: <b>${Math.floor(game.score)}</b><br>Paper hits: ${s.hits} · Teachers hit: ${s.teacherHits}<br>Shoves: ${s.shoves} · Drumming: ${Math.round(s.drumSecs)}s<br>Baskets: ${s.baskets} (best run ${s.bestStreak}) · Desk Band: ${s.bandBest} in a row · Best dance: ${s.danceBest}<br>Thrown out: ${game.strikes} · Escaped: ${game.escapes}`
-    : `Troublemakers thrown out: <b>${game.caughtCount} / ${TROUBLEMAKERS}</b><br>Wrong students grabbed: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
+    : `Troublemakers caught: <b>${game.caughtCount} / ${CATCH_GOAL}</b><br>Grabbed without proof: ${s.wrong}<br>Class chaos: ${Math.round(game.chaos)}%`;
   $("end").classList.remove("hidden");
   $("hud").classList.add("hidden");
 }
@@ -855,7 +883,7 @@ function onProjectileHit(pr, c) {
       addScore(100 + 50 * c.brain.anger, c.x, c.y + 2.2, c.z, "TEACHER!");
       Sound.play("ooh");
     }
-    if (owner.brain && owner.brain.troublemaker) game.addChaos(8);
+    if (owner.brain && owner.brain.troublemaker) game.trouble(8);
     return;
   }
   if (c === game.player) {
@@ -870,7 +898,7 @@ function onProjectileHit(pr, c) {
     Mini.rowdy(4);
     addScore(50, c.x, c.y + 1.8, c.z);
   }
-  if (owner.brain && owner.brain.troublemaker) game.addChaos(5);
+  if (owner.brain && owner.brain.troublemaker) game.trouble(5);
   if (Math.random() < 0.5) Sound.play("laugh");
 }
 
@@ -1159,10 +1187,10 @@ function teacherActions(p, dt) {
         game.caughtCount++;
         game.chaos = Math.max(0, game.chaos - 15);
         Sound.play("win");
-        banner("DETENTION!", `${carrying.brain.name} is ${game.caughtCount} of ${TROUBLEMAKERS}`, 2);
+        banner("DETENTION!", `${carrying.brain.name} is ${game.caughtCount} of ${CATCH_GOAL}`, 2);
         chatLine(carrying.brain.name, carrying.brain.color, talkLine("out"));
-        if (game.caughtCount >= TROUBLEMAKERS) {
-          setTimeout(() => endGame("Order restored!", "You found every troublemaker. Excellent supervision."), 1500);
+        if (game.caughtCount >= CATCH_GOAL) {
+          setTimeout(() => endGame("Order restored!", `You caught ${CATCH_GOAL} troublemakers and the rest have gone quiet. Excellent supervision.`), 1500);
         }
       }
     } else hint = "Carry them down to detention in the cafeteria";
@@ -1173,7 +1201,8 @@ function teacherActions(p, dt) {
   if (s && game.grabCd <= 0) {
     hint = "E: grab this student";
     if (pressed.has("KeyE")) {
-      if (s.brain.troublemaker) {
+      // With this many troublemakers a lucky grab proves nothing: they must have just done something
+      if (s.brain.troublemaker && s.brain.redHanded) {
         game.pickUp({ ch: p }, s);
         game.playerCarrying = s;
         game.say(p, "Got you! Detention!", 1.5);
@@ -1406,7 +1435,8 @@ function update(dt) {
     for (const t of game.teachers) t.brain.lastNoise = Math.max(0, t.brain.lastNoise - cut);
   }
 
-  if (game.mode === "teacher") game.chaos = Math.max(0, game.chaos - dt * 0.6);
+  // At 100 it stays there, so the check below can end the lesson
+  if (game.mode === "teacher" && game.chaos < 100) game.chaos = Math.max(0, game.chaos - dt * 0.6);
   const recent = game.events.filter((e) => game.now - e.t < 3).length;
   Sound.setAmbience(Math.min(1, recent / 6 + (game.mode === "teacher" ? game.chaos / 150 : 0)));
 
@@ -1418,7 +1448,7 @@ function update(dt) {
       game.bellRung = true;
       Sound.play("bell");
       if (game.mode === "student") endGame("Bell! Lesson over", `Rank: ${studentRank(game.score)}`);
-      else endGame("Bell! Lesson over", `You threw out ${game.caughtCount} of ${TROUBLEMAKERS} troublemakers.`);
+      else endGame("Bell! Lesson over", `You caught ${game.caughtCount} of the ${CATCH_GOAL} troublemakers you needed.`);
     }
   }
   if (pressed.has("Escape")) pause();
