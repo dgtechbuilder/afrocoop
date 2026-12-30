@@ -3,6 +3,15 @@ import { dist2d } from "./nav.js";
 import { DETENTION, PATROL, zoneOf, ROOMS } from "./world.js";
 
 const CARRY_SPEED = 3.3; // about 17 seconds from a class down to detention
+// How sharp teachers are. The rule for players: when a teacher's head is turned away, you are free to act.
+const SIGHT = 13;        // metres
+const FOV = 0.7;         // radians either side of where the head points
+const NOTICE = 0.5;      // seconds their eyes must be on you before anything you do counts
+const FORGET = 1.6;      // how fast suspicion drains once they look away (it takes 1 to be caught)
+const PATIENCE = 9;      // how much noise they put up with before turning round; drumming makes about 2.5 a second
+const watchFor = (d) => (d < 5 ? 2.2 : d < 9 ? 1.5 : 1); // suspicion a second while they watch you misbehave
+const RUN_RATE = 0.3;    // the same for running about
+
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const angleTo = (from, x, z) => Math.atan2(x - from.x, z - from.z);
@@ -264,6 +273,9 @@ export class TeacherBrain {
     this.state = room ? "board" : "patrol";
     this.timer = rand(2, 5);
     this.detection = 0;
+    this.eyesOn = 0;   // seconds they have been looking at the player without a break
+    this.bother = 0;   // noise they have put up with so far
+    this.turning = false; // on the way round from the board to face the class
     this.anger = 0; // 0 to 3: how many paper hits they are fuming about
     this.angerT = 0;
     this.lastNoise = game.noises.length;
@@ -285,13 +297,17 @@ export class TeacherBrain {
     return this.ch.yaw + this.ch.head.rotation.y;
   }
 
-  canSee(c, range = 15, fov = 0.95) {
+  get noticeTime() { return NOTICE - this.anger * 0.05; }
+  // Looking at the player for long enough to know what they are up to
+  get watchingPlayer() { return this.eyesOn >= this.noticeTime; }
+
+  canSee(c, range = SIGHT, fov = FOV) {
     const ch = this.ch;
-    range += this.anger * 1.5; // an angry teacher watches harder
-    fov += this.anger * 0.1;
+    range += this.anger; // an angry teacher watches harder
+    fov += this.anger * 0.05;
     const d = dist2d(ch.x, ch.z, c.x, c.z, ch.y, c.y);
     if (d > range) return false;
-    if (d > 1.2 && angleDiff(angleTo(ch, c.x, c.z), this.lookDir()) > fov) return false;
+    if (angleDiff(angleTo(ch, c.x, c.z), this.lookDir()) > fov) return false;
     return !this.game.world.sightBlocked(ch.x, ch.z, c.x, c.z, ch.y, c.y);
   }
 
@@ -308,7 +324,7 @@ export class TeacherBrain {
     ch.headYawTarget = 0;
     if (this.room) {
       this.state = "walkback";
-      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(4, 7); }, 1.6, this.boardSpot.y);
+      this.goTo(this.boardSpot.x, this.boardSpot.z, () => { this.state = "board"; this.timer = rand(6, 10); }, 1.6, this.boardSpot.y);
     } else {
       this.state = "patrol";
       this.moving = false;
@@ -318,6 +334,8 @@ export class TeacherBrain {
   investigate(x, z, line, y) {
     if (this.busy) return;
     this.state = "investigate";
+    this.bother = 0;
+    this.lookSpot = { x, z };
     if (line) this.game.say(this.ch, line, 1.8);
     this.goTo(x, z, () => {
       this.state = "looking";
@@ -353,7 +371,7 @@ export class TeacherBrain {
     this.ch.headYawTarget = 0;
     this.ch.play("stumble", 0.6);
     this.state = "hit";
-    this.timer = 0.9 - this.anger * 0.1;
+    this.timer = 1.3 - this.anger * 0.1;
     this.hitFrom = [fromX, fromZ];
   }
 
@@ -374,6 +392,7 @@ export class TeacherBrain {
     this.then = null;
     this.ch.path = null;
     this.state = "looking";
+    this.lookSpot = null;
     this.timer = 3.5;
     this.ch.play("lookaround", 3.5);
     this.game.say(this.ch, pick(LINES.teacherDrop), 2.2);
@@ -389,14 +408,23 @@ export class TeacherBrain {
       if (this.angerT <= 0 && --this.anger > 0) this.angerT = 12; // cools down one step at a time
     }
 
-    // Hearing
+    // Hearing. One noise is nothing; it has to go on for a while. At the board they turn round first, which is the
+    // warning to stop. Only if it still goes on do they come over.
+    this.bother = Math.max(0, this.bother - dt * 0.6);
     while (this.lastNoise < g.noises.length) {
       const n = g.noises[this.lastNoise++];
       if (this.busy || ["investigate", "looking", "hit"].includes(this.state)) continue;
       const blocked = g.world.sightBlocked(ch.x, ch.z, n.x, n.z, ch.y, n.y);
       const range = (blocked ? 7 : 14) * n.loud;
-      if (dist2d(ch.x, ch.z, n.x, n.z, ch.y, n.y) < range && Math.random() < 0.6) {
-        this.investigate(n.x, n.z, Math.random() < 0.5 ? pick(LINES.teacherNoise) : null, n.y);
+      if (dist2d(ch.x, ch.z, n.x, n.z, ch.y, n.y) < range) {
+        this.bother += n.loud;
+        const limit = PATIENCE - this.anger * 1.5;
+        if (this.bother < limit) continue;
+        if (this.state === "board") {
+          this.bother = limit * 0.5;
+          this.faceClass();
+          g.say(ch, pick(LINES.teacherNoise), 1.8);
+        } else this.investigate(n.x, n.z, Math.random() < 0.5 ? pick(LINES.teacherNoise) : null, n.y);
       }
     }
 
@@ -404,12 +432,14 @@ export class TeacherBrain {
     if (g.mode === "student" && p && !this.busy && g.playerFree() && g.now > g.graceUntil) {
       const sees = this.canSee(p);
       const d = dist2d(ch.x, ch.z, p.x, p.z, ch.y, p.y);
+      this.eyesOn = sees ? this.eyesOn + dt : 0;
+      const watching = this.watchingPlayer;
       let rate = 0;
-      if (sees && g.playerActing()) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
-      else if (sees && g.playerRunning() && !g.chaosNearby(p.x, p.z)) rate = 0.6;
-      rate = g.watchRate(rate, sees, this);
+      if (watching && g.playerActing() && g.now > g.unseenUntil) rate = watchFor(d);
+      else if (watching && g.playerRunning() && !g.chaosNearby(p.x, p.z)) rate = RUN_RATE;
+      rate = g.watchRate(rate, watching, this);
       this.seesPlayer = sees;
-      this.detection = rate > 0 ? Math.min(1, this.detection + rate * dt) : Math.max(0, this.detection - dt * 0.25);
+      this.detection = rate > 0 ? Math.min(1, this.detection + rate * dt) : Math.max(0, this.detection - dt * (sees ? 0.5 : FORGET));
       if (this.detection >= 1) {
         this.detection = 0;
         g.caught(p, this);
@@ -417,6 +447,7 @@ export class TeacherBrain {
       }
     } else {
       this.seesPlayer = false;
+      this.eyesOn = 0;
       this.detection = Math.max(0, this.detection - dt * 0.5);
     }
 
@@ -437,26 +468,24 @@ export class TeacherBrain {
 
     switch (this.state) {
       case "board":
-        ch.yaw = this.boardYaw;
+        this.turnTo(this.boardYaw, dt, 7); // quick to turn away, slower to turn back
         if (!ch.action) ch.play("write", 0);
         this.timer -= dt;
         if (this.timer <= 0) {
-          ch.action = null;
-          this.state = "face";
-          this.timer = rand(3, 6);
-          this.sweepT = 0;
+          this.faceClass();
           if (Math.random() < 0.3) g.say(ch, pick(LINES.teacherBoard), 2);
         }
         break;
       case "face":
-        ch.yaw = this.boardYaw + Math.PI;
+        this.turnTo(this.boardYaw + Math.PI, dt, 3);
+        this.turning = angleDiff(ch.yaw, this.boardYaw + Math.PI) > 0.5;
         this.sweepT += dt;
         ch.headYawTarget = Math.sin(this.sweepT * 0.9) * 0.65;
         this.timer -= dt;
         if (this.timer <= 0) {
           ch.headYawTarget = 0;
-          if (Math.random() < 0.35) this.stroll();
-          else { this.state = "board"; this.timer = rand(4, 8); }
+          if (Math.random() < 0.25) this.stroll();
+          else { this.state = "board"; this.timer = rand(6, 10); }
         }
         break;
       case "patrol":
@@ -466,14 +495,14 @@ export class TeacherBrain {
             if (stop.look !== undefined) {
               this.state = "peek";
               this.timer = rand(2.5, 4.5);
-              this.peekYaw = ch.yaw = stop.look;
+              this.peekYaw = stop.look;
               this.sweepT = 0;
             }
           }, 1.9, stop.y);
         }
         break;
       case "peek":
-        ch.yaw = this.peekYaw;
+        this.turnTo(this.peekYaw, dt, 4);
         this.sweepT += dt;
         ch.headYawTarget = Math.sin(this.sweepT * 1.1) * 0.5;
         this.timer -= dt;
@@ -485,12 +514,13 @@ export class TeacherBrain {
       case "hit":
         this.timer -= dt;
         if (this.timer <= 0) {
+          // They only know roughly where it came from
           const [x, z] = this.hitFrom;
-          ch.yaw = angleTo(ch, x, z);
-          this.investigate(x, z, pick(this.anger > 1 ? LINES.teacherAngry : LINES.teacherHit));
+          this.investigate(x + rand(-1.5, 1.5), z + rand(-1.5, 1.5), pick(this.anger > 1 ? LINES.teacherAngry : LINES.teacherHit));
         }
         break;
       case "looking":
+        if (this.lookSpot) ch.faceToward(this.lookSpot.x - ch.x, this.lookSpot.z - ch.z, dt, 4);
         this.timer -= dt;
         if (this.timer <= 0) this.home();
         break;
@@ -539,20 +569,35 @@ export class TeacherBrain {
   watchRivals(dt) {
     const g = this.game;
     if (g.mode !== "student" || this.busy) return;
-    if (!this.suspects) this.suspects = new Map();
+    if (!this.suspects) { this.suspects = new Map(); this.rivalEyes = new Map(); }
     for (const r of g.rivals) {
       const b = r.brain;
       let k = this.suspects.get(r) || 0;
-      if (!b.free) { this.suspects.set(r, 0); continue; }
+      if (!b.free) { this.suspects.set(r, 0); this.rivalEyes.set(r, 0); continue; }
       const sees = this.canSee(r);
       const d = dist2d(this.ch.x, this.ch.z, r.x, r.z, this.ch.y, r.y);
+      const eyes = sees ? (this.rivalEyes.get(r) || 0) + dt : 0;
+      this.rivalEyes.set(r, eyes);
+      const watching = eyes >= this.noticeTime;
       let rate = 0;
-      if (sees && r.actingUntil > g.now) rate = d < 5 ? 5 : d < 9 ? 3 : 1.7;
-      else if (sees && r.running && !g.chaosNearby(r.x, r.z, r)) rate = 0.6;
-      k = rate > 0 ? k + rate * dt : Math.max(0, k - dt * 0.25);
+      if (watching && r.actingUntil > g.now) rate = watchFor(d);
+      else if (watching && r.running && !g.chaosNearby(r.x, r.z, r)) rate = RUN_RATE;
+      k = rate > 0 ? k + rate * dt : Math.max(0, k - dt * (sees ? 0.5 : FORGET));
       this.suspects.set(r, k >= 1 ? 0 : k);
       if (k >= 1) { g.rivalCaught(r, this); this.startChase(r); return; }
     }
+  }
+
+  turnTo(yaw, dt, rate) {
+    this.ch.faceToward(Math.sin(yaw), Math.cos(yaw), dt, rate);
+  }
+
+  faceClass() {
+    this.ch.action = null;
+    this.state = "face";
+    this.timer = rand(3, 5); // includes the time it takes to turn round
+    this.sweepT = 0;
+    this.turning = true;
   }
 
   stroll() {
