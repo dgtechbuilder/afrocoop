@@ -306,6 +306,7 @@ function begin() {
   filter.frequency.value = 14000;
   filter.connect(level).connect(out);
   const t = ac.currentTime + 0.1;
+  startedAt = t;
   for (const name in loops) {
     const s = ac.createBufferSource();
     s.buffer = loops[name];
@@ -321,6 +322,14 @@ function begin() {
 
 const mood = { at: 0, heat: 0 };
 
+let startedAt = 0;
+/** Seconds until the next beat, or null if nothing is playing. */
+export function beatIn() {
+  if (!level || ac.state !== "running") return null;
+  const beat = STEP * 4;
+  return beat - ((((ac.currentTime - startedAt) % beat) + beat) % beat);
+}
+
 /** Fade the layers to suit what's happening. Called every frame; does its work a few times a second. */
 export function follow(game, period) {
   const now = performance.now();
@@ -332,7 +341,7 @@ export function follow(game, period) {
   if (playing) {
     const recent = game.events.filter((e) => game.now - e.t < 4).length;
     const danger = game.mode === "student" ? Math.max(0, ...game.teachers.map((t) => t.brain.detection || 0)) : game.chaos / 90;
-    heat = Math.min(1, Math.max(recent / 7, danger, period - game.elapsed < 45 ? 0.75 : 0));
+    heat = Math.min(1, Math.max(recent / 7, danger, (game.rowdy || 0) / 100, period - game.elapsed < 45 ? 0.75 : 0));
   }
   // Quick to build, slow to settle, so it doesn't flicker
   mood.heat += (heat - mood.heat) * (heat > mood.heat ? 0.25 : 0.03);

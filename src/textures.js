@@ -70,7 +70,7 @@ export function waxPrint(bg, a, b) {
   return toTexture(c, 2, 2);
 }
 
-// Polished red-oxide concrete floor, common in older schools.
+// Matte red-oxide concrete floor, common in older schools.
 export function redFloor() {
   const [c, g] = canvas(256, 256);
   g.fillStyle = "#a8432f";
@@ -201,7 +201,7 @@ export function chalkboard(room) {
   g.stroke();
   g.font = "bold 26px 'Comic Sans MS', cursive";
   g.fillStyle = "#ffd36b";
-  g.fillText("NOISE MAKERS", 836, 54);
+  g.fillText("NOISE MAKERS", 836, 54, 176);
   g.fillStyle = "#f2f2e6";
   g.font = "24px 'Comic Sans MS', cursive";
   g.fillText("1. ________", 840, 100);
@@ -242,6 +242,176 @@ export function flag() {
   g.beginPath();
   g.arc(64, 40, 16, 0, Math.PI * 2);
   g.fill();
+  const t = toTexture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+
+// ---------------------------------------------------------------- the circular school
+// Seeded, so the walls look the same every time (and match the Blender previews).
+function seeded(n) {
+  return () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+}
+
+// Rammed earth: thin compacted layers in ochres and red-browns.
+export function earth() {
+  const [c, g] = canvas(256, 256);
+  const r = seeded(7);
+  const tones = ["#c98d5e", "#c2835a", "#b87650", "#cf9867", "#bd7d52", "#d3a072", "#b06d49"];
+  for (let y = 0, i = 0; y < 256; i++) {
+    const h = 12 + r() * 16;
+    g.fillStyle = tones[Math.floor(r() * tones.length)];
+    g.fillRect(0, y, 256, h + 1);
+    g.fillStyle = "rgba(96,48,26,0.28)";
+    g.fillRect(0, y, 256, 1.5);
+    y += h;
+  }
+  for (let i = 0; i < 1500; i++) {
+    g.fillStyle = r() < 0.5 ? `rgba(255,226,186,${r() * 0.22})` : `rgba(80,38,20,${r() * 0.2})`;
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 4, 1 + r() * 2);
+  }
+  return toTexture(c, 0.5, 0.5);
+}
+
+// Terracotta roof tiles in overlapping rows.
+export function roofTiles() {
+  const [c, g] = canvas(256, 256);
+  const r = seeded(21);
+  g.fillStyle = "#7c3a22";
+  g.fillRect(0, 0, 256, 256);
+  const tones = ["#b9603a", "#c46a41", "#ad5532", "#cb7549", "#a34e2e", "#bf6a45"];
+  for (let row = 7; row >= 0; row--) {
+    for (let i = -1; i < 9; i++) {
+      const x = i * 32 + (row % 2 ? 16 : 0);
+      g.fillStyle = tones[Math.floor(r() * tones.length)];
+      g.beginPath();
+      g.roundRect(x + 1, row * 32 - 6, 30, 36, [0, 0, 9, 9]);
+      g.fill();
+      g.fillStyle = "rgba(60,20,8,0.35)";
+      g.fillRect(x + 1, row * 32 - 6, 30, 5);
+    }
+  }
+  return toTexture(c, 1, 1);
+}
+
+// Oiled timber boards.
+export function planks() {
+  const [c, g] = canvas(256, 256);
+  const r = seeded(5);
+  const tones = ["#a06a3c", "#96603a", "#aa7444", "#8f5a33"];
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = tones[Math.floor(r() * 4)];
+    g.fillRect(i * 32, 0, 32, 256);
+    for (let k = 0; k < 9; k++) {
+      g.fillStyle = `rgba(70,36,14,${r() * 0.22})`;
+      g.fillRect(i * 32 + r() * 30, 0, 1 + r() * 2, 256);
+    }
+    g.fillStyle = "rgba(50,24,8,0.6)";
+    g.fillRect(i * 32, 0, 2, 256);
+  }
+  return toTexture(c, 1, 1);
+}
+
+// Quarried stone for the base of the building.
+export function stonework() {
+  const [c, g] = canvas(256, 256);
+  const r = seeded(33);
+  g.fillStyle = "#6f6257";
+  g.fillRect(0, 0, 256, 256);
+  const tones = ["#a39482", "#94867a", "#b0a08c", "#8a7c70", "#a88f78"];
+  for (let row = 0; row < 6; row++) {
+    let x = -r() * 30;
+    while (x < 256) {
+      const w = 34 + r() * 40;
+      g.fillStyle = tones[Math.floor(r() * 5)];
+      g.beginPath();
+      g.roundRect(x + 2, row * 42.7 + 2, w - 4, 38, 9);
+      g.fill();
+      x += w;
+    }
+  }
+  return toTexture(c, 1, 1);
+}
+
+// Imigongo: the bold zigzag relief art of eastern Rwanda, where the reference campus stands.
+export function imigongo() {
+  const [c, g] = canvas(256, 128);
+  g.fillStyle = "#f3ead8";
+  g.fillRect(0, 0, 256, 128);
+  const zig = (y, h, col) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(0, y);
+    for (let i = 0; i <= 8; i++) g.lineTo(i * 32, y + (i % 2 ? 34 : 0));
+    for (let i = 8; i >= 0; i--) g.lineTo(i * 32, y + h + (i % 2 ? 34 : 0));
+    g.fill();
+  };
+  zig(-14, 18, "#2d211b");
+  zig(16, 18, "#a8472a");
+  zig(46, 18, "#2d211b");
+  zig(76, 18, "#a8472a");
+  zig(106, 18, "#2d211b");
+  return toTexture(c, 1, 1);
+}
+
+// Woven sitting mat. It is drawn in greys, so each mat can take its own colour.
+export function mat() {
+  const [c, g] = canvas(256, 160);
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, 256, 160);
+  for (let y = 0; y < 160; y += 8) {
+    for (let x = 0; x < 256; x += 8) {
+      if ((x + y) % 16) { g.fillStyle = "rgba(60,40,20,0.14)"; g.fillRect(x, y, 8, 8); }
+    }
+  }
+  g.fillStyle = "rgba(50,25,10,0.55)";
+  for (const x of [18, 226]) g.fillRect(x, 0, 12, 160);
+  for (let i = 0; i < 5; i++) {
+    g.beginPath();
+    g.moveTo(128, 8 + i * 30); g.lineTo(150, 22 + i * 30); g.lineTo(128, 36 + i * 30); g.lineTo(106, 22 + i * 30);
+    g.fill();
+  }
+  const t = toTexture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Smooth brown floor for the classes, with fine joints.
+export function brownFloor() {
+  const [c, g] = canvas(256, 256);
+  const r = seeded(9);
+  g.fillStyle = "#9a6240";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = r() < 0.5 ? `rgba(70,36,20,${r() * 0.12})` : `rgba(235,180,140,${r() * 0.1})`;
+    g.fillRect(r() * 256, r() * 256, r() * 26 + 2, r() * 8 + 1);
+  }
+  g.strokeStyle = "rgba(60,30,16,0.35)";
+  g.lineWidth = 2;
+  g.strokeRect(0, 0, 256, 256);
+  return toTexture(c, 1, 1);
+}
+
+// Text boards: class names above the doors, teachers' names on them, and signs around the compound.
+export function label(lines, { w = 512, h = 128, bg = "#5b3418", fg = "#fff6e4", accent = "#e8b64c", size = 58, small = 34 } = {}) {
+  const [c, g] = canvas(w, h);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = accent;
+  g.lineWidth = 6;
+  g.strokeRect(7, 7, w - 14, h - 14);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const total = lines.reduce((a, _, i) => a + (i ? small : size) * 1.15, 0);
+  let y = h / 2 - total / 2;
+  lines.forEach((t, i) => {
+    const px = i ? small : size;
+    g.font = `bold ${px}px 'Trebuchet MS', 'DejaVu Sans', sans-serif`;
+    g.fillStyle = i ? accent : fg;
+    g.fillText(t, w / 2, y + px * 0.6, w - 40);
+    y += px * 1.15;
+  });
   const t = toTexture(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;

@@ -14,6 +14,19 @@ const SHADOW_PARTS = ["shadowBody", "shadowLegs", "shadowArms"];
 const kits = { s: null, t: null }; // { root, names, inverses, levels: [{ part: [{ geometry, material }] }] }
 const props = {}; // name -> [{ geometry, material }]
 
+// Anything people walk on is drawn fully matte, so the ceiling lights never leave white patches on it.
+const GROUND = new Set(["BrownFloor", "Concrete", "Clay", "Path", "Tarmac", "Grass", "Grass2", "Mat"]);
+const GROUND_PIECES = new Set(["cafeFloor", "detention", "sitMat", "ringPath", "pitch", "court", "parking", "assembly"]);
+const matteCopies = new Map();
+function matte(m) {
+  if (!matteCopies.has(m)) {
+    const flat = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: m.side, vertexColors: m.vertexColors, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity });
+    flat.name = m.name;
+    matteCopies.set(m, flat);
+  }
+  return matteCopies.get(m);
+}
+
 async function fetchBuffer(url, onBytes) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -47,7 +60,7 @@ export async function loadModels(onBytes = () => {}) {
   const loader = new GLTFLoader();
   const load = async (name) =>
     loader.parseAsync(await fetchModel(new URL(`../assets/models/${name}.glb`, import.meta.url).href, onBytes), "");
-  const [school, ...sets] = await Promise.all(["school", ...LEVELS].map(load));
+  const [school, minigames, ...sets] = await Promise.all(["school", "minigames", ...LEVELS].map(load));
 
   for (const kind of ["s", "t"]) {
     const kit = { root: null, names: [], inverses: null, levels: [] };
@@ -71,9 +84,13 @@ export async function loadModels(onBytes = () => {}) {
     kits[kind] = kit;
   }
 
-  for (const node of school.scene.children) {
+  for (const node of [...school.scene.children, ...minigames.scene.children]) {
     const list = [];
-    node.traverse((o) => { if (o.isMesh) list.push({ geometry: o.geometry, material: o.material }); });
+    node.traverse((o) => {
+      if (!o.isMesh) return;
+      const ground = GROUND_PIECES.has(node.name) || GROUND.has(o.material.name);
+      list.push({ geometry: o.geometry, material: ground ? matte(o.material) : o.material });
+    });
     props[node.name] = list;
   }
 }
@@ -102,16 +119,22 @@ export class PropBatch {
     this.spots = new Map();
   }
 
-  place(name, x, y, z, { yaw = 0, scale = 1, color = null, opts = {} } = {}) {
-    if (!this.spots.has(name)) this.spots.set(name, { opts, list: [] });
-    this.spots.get(name).list.push({ x, y, z, yaw, scale, color });
+  // Copies are drawn together only if they share a `group` (so a room can be hidden as one) and a quarter of the
+  // school (so what is behind the camera can be skipped).
+  place(name, x, y, z, { yaw = 0, scale = 1, color = null, opts = {}, group = "core" } = {}) {
+    const around = Math.hypot(x, z) < 1 ? yaw : Math.atan2(x, z);
+    const quarter = Math.floor((((around / Math.PI) * 2) % 4 + 4.5) % 4);
+    const key = `${name}|${group}|${group === "core" || group === "yard" ? quarter : ""}`;
+    if (!this.spots.has(key)) this.spots.set(key, { name, group, opts, list: [] });
+    this.spots.get(key).list.push({ x, y, z, yaw, scale, color });
   }
 
   // tinted: the material name that takes each placement's own colour
-  addTo(scene, tinted = {}) {
+  // groups: name -> THREE.Group to put that group's pieces in
+  addTo(groups, tinted = {}) {
     const o = new THREE.Object3D();
     const c = new THREE.Color();
-    for (const [name, { opts, list }] of this.spots) {
+    for (const { name, group, opts, list } of this.spots.values()) {
       for (const { geometry, material } of propParts(name)) {
         const tint = tinted[name] === material.name;
         let mat = material;
@@ -127,7 +150,8 @@ export class PropBatch {
         });
         m.castShadow = opts.cast !== false;
         m.receiveShadow = true;
-        scene.add(m);
+        m.name = name;
+        groups[group].add(m);
       }
     }
   }
@@ -137,7 +161,7 @@ export class PropBatch {
 // Untextured parts of one character are merged into two meshes (matt and glossy) that carry their colours
 // per vertex, so a class of thirty-five students stays cheap to draw.
 const GLOSSY = new Set(["Black", "Iris", "Shoe", "Gold", "Accent"]);
-const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const shared = {
   matt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
   glossy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }),

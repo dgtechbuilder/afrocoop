@@ -444,6 +444,33 @@ def build_parts(kind, prof, rig, coll):
         fix_normals(bm)
         part("vest", bm, [tiem, gold], only("body"))
 
+        # The prefect's blazer: open lapels over the shirt and tie, gold buttons, crest and badge. It takes the
+        # "Lower" colour, so it always matches the uniform's shorts, skirt or trousers.
+        edge = lambda th: neck(th) - 0.006 - 0.25 * max(0, 1 - abs(th) / 0.5)
+
+        def stud(at, r, seg, rings):
+            c = bean.point(at[0], at[1], at[2])
+            for v in ellipsoid(bm, (c.x, c.z, -c.y), r, seg, rings):
+                for fc in v.link_faces:
+                    fc.material_index = 1
+        bm = bmesh.new()
+        band(bm, bean, 0.405, edge, lambda th, t: 0.036 + 0.012 * (1 - t) ** 2, 44, 9, lip=0.022)
+        for sd in (-1, 1):
+            pts = [(0.132, 0.982), (0.186, 0.925), (0.158, 0.888), (0.184, 0.868), (0.012, 0.69), (-0.004, 0.712)]
+            pts = [(sd * x, y) for x, y in pts]
+            patch(bm, bean, pts if sd > 0 else pts[::-1], 0.034, 0.013, 0.03)
+            flap = [(sd * 0.11, 0.525), (sd * 0.205, 0.525), (sd * 0.205, 0.49), (sd * 0.11, 0.49)]
+            patch(bm, bean, flap if sd < 0 else flap[::-1], 0.04, 0.008, 0.04)
+        patch(bm, bean, [(0.014, 0.415), (0.024, 0.415), (0.024, 0.69), (0.014, 0.69)], 0.038, 0.005, 0.04)
+        for y in (0.645, 0.55):
+            stud((-0.03, y, 0.046), (0.017, 0.017, 0.009), 12, 7)
+        patch(bm, bean, [(0.128, 0.735), (0.165, 0.712), (0.202, 0.735), (0.204, 0.808), (0.126, 0.808)], 0.038, 0.007, 0.03, 1)
+        patch(bm, bean, [(0.138, 0.741), (0.165, 0.724), (0.192, 0.741), (0.193, 0.799), (0.137, 0.799)], 0.044, 0.005, 0.03, 2)
+        stud((-0.60, 0.79, 0.045), (0.03, 0.03, 0.013), 14, 8)
+        fix_normals(bm)
+        part("blazer", bm, [lower, gold, white], only("body"))
+        sleeves("sleevesBlazer", 0.282, [lower, lower], cuff=0.03)
+
     # ------------------------------------------------ lower half
     def pelvis(name, mats, top=0.545):
         bm = bmesh.new()
@@ -783,6 +810,8 @@ def dress(lib, look, loc, yaw, coll, pose=None, scale=1.0):
     names = BASE + (OUTFITS if kind == "s" else TEACHER_OUTFITS)[look["outfit"]] + ["hair_" + look["hair"]] + look.get("extra", [])
     if "vest" in names:
         names = [n for n in names if n not in ("crest", "shirtTrim")]
+    if "blazer" in names:
+        names = [n for n in names if n not in ("crest", "shirtTrim", "sleevesShort")] + ["sleevesBlazer"]
     for n in names:
         o = parts[n].copy()
         coll.objects.link(o)
@@ -839,7 +868,7 @@ FAR_SKIP = {"glints", "lids", "crest", "shirtTrim", "watch"}
 # Shapes that read badly when thinned too far keep more of their triangles
 FAR_KEEP = {"hair": 0.32, "eyeWhites": 0.24, "irises": 0.3, "pupils": 0.35, "socks": 0.7}
 # Thinned layers of clothing cut into each other, so the outer ones move out a little (metres)
-PUFF = {"vest": 0.009, "pelvis": 0.007, "collar": 0.005, "crest": 0.002, "backpack": 0.005, "pinaforeBib": 0.007, "tie": 0.008}
+PUFF = {"vest": 0.009, "blazer": 0.007, "pelvis": 0.007, "collar": 0.005, "crest": 0.002, "backpack": 0.005, "pinaforeBib": 0.007, "tie": 0.008}
 
 
 def lighten(lib, ratio, keep=None, puff=1.0):

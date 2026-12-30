@@ -1,5 +1,5 @@
 // Third-person follow camera that keeps the player in view in tight classrooms,
-// under the veranda roof and out in the yard.
+// on the gallery, on the ramp and out in the compound.
 //
 // Each frame it:
 //  1. picks a shoulder (right, left or centre) that has room beside the player,
@@ -16,13 +16,13 @@ const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 
 export class FollowCamera {
-  constructor(camera, { occluders, fadeables = [], world, roofs, ceilingY }) {
+  constructor(camera, { occluders, fadeables = [], world, ceilingAt }) {
     this.camera = camera;
     this.occluders = occluders;
     this.fadeables = fadeables; // meshes that turn see-through when in the way (tree canopies)
     this.world = world;
-    this.roofs = roofs; // [{minX,maxX,minZ,maxZ,y}] areas with a ceiling above
-    this.ceilingY = ceilingY;
+    this.ceilingAt = ceilingAt; // (x, z, y) -> height of the ceiling over that point
+    this.near = occluders; // the ones close enough to matter this frame
 
     this.yaw = 0;
     this.pitch = 0.2;
@@ -47,18 +47,11 @@ export class FollowCamera {
     this.boost = 0;
   }
 
-  ceilingAt(x, z) {
-    for (const r of this.roofs) {
-      if (x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) return r.y;
-    }
-    return Infinity;
-  }
-
   // Distance along dir from origin to the first occluder, or Infinity.
   cast(origin, dir, far) {
     this.ray.set(origin, dir);
     this.ray.far = far;
-    const hit = this.ray.intersectObjects(this.occluders, false);
+    const hit = this.ray.intersectObjects(this.near, false);
     return hit.length ? hit[0].distance : Infinity;
   }
 
@@ -78,6 +71,12 @@ export class FollowCamera {
     return best;
   }
 
+  // The floor below the lens. surface() wants the height of someone's feet, so a lens high up under the gallery
+  // must not count as standing on the gallery.
+  floorUnder(p) {
+    return this.world.surface(p.x, p.z, p.y - 1.7);
+  }
+
   // How far can we go sideways from the head before hitting something?
   room(origin, sideways, far) {
     return this.cast(origin, sideways, far);
@@ -94,18 +93,18 @@ export class FollowCamera {
       this.pivot.lerp(focus, Math.min(1, dt * 18));
     }
     const P = this.pivot;
+    const foot = self ? self.y : 0;
+    const reach = this.maxZoom + 1.5;
+    this.near = this.occluders.filter((m) => m.position.distanceToSquared(P) < (reach + m.userData.reach) ** 2);
     // Keep the pivot out of walls: rays that start inside a wall see straight through it
     if (this.world) {
-      const q = { x: P.x, z: P.z };
-      for (const b of this.world.boxes) {
-        if (!b.tall && (b.h || 0) < 2) continue;
-        if (q.x > b.minX - 0.2 && q.x < b.maxX + 0.2 && q.z > b.minZ - 0.2 && q.z < b.maxZ + 0.2) this.world.resolve(q, 0.22);
-      }
+      const q = { x: P.x, z: P.z, y: foot };
+      this.world.resolve(q, 0.22, (b) => b.tall || b.y1 - foot >= 2);
       P.x = q.x;
       P.z = q.z;
     }
     // Never orbit from inside a ceiling
-    const ceilP = this.ceilingAt(P.x, P.z);
+    const ceilP = this.ceilingAt(P.x, P.z, foot + 1);
     if (P.y > ceilP - 0.3) P.y = ceilP - 0.3;
 
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
@@ -143,8 +142,8 @@ export class FollowCamera {
       // 4. Stay under ceilings and above the floor
       for (let i = 0; i < 8; i++) {
         const c = T.clone().addScaledVector(back, allowed);
-        const ceil = this.ceilingAt(c.x, c.z);
-        if (c.y <= ceil - 0.22 && c.y >= 0.3) break;
+        const ceil = this.ceilingAt(c.x, c.z, Math.min(c.y, P.y));
+        if (c.y <= ceil - 0.22 && c.y >= this.floorUnder(c) + 0.3) break;
         allowed *= 0.8;
       }
       // 4b. The head itself must be visible, not just the shoulder point
@@ -194,32 +193,26 @@ export class FollowCamera {
     // Push out of any solid box taller than the camera (pillars, wall ends, yard walls)
     if (this.world) {
       const p2 = { x: pos.x, z: pos.z };
-      for (const b of this.world.boxes) {
-        if ((b.h || 0) < pos.y - 0.1) continue;
-        const r = 0.22;
-        const cx = Math.max(b.minX, Math.min(p2.x, b.maxX));
-        const cz = Math.max(b.minZ, Math.min(p2.z, b.maxZ));
-        const dx = p2.x - cx;
-        const dz = p2.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < r * r) {
-          if (d2 > 1e-8) {
-            const d = Math.sqrt(d2);
-            p2.x = cx + (dx / d) * r;
-            p2.z = cz + (dz / d) * r;
-          } else {
-            // Inside: move back towards the player instead
-            p2.x = T.x;
-            p2.z = T.z;
-          }
-        }
+      const y = pos.y;
+      // Boxes the lens is level with. Inside one: move back towards the player instead.
+      const level = this.world.boxes.filter((b) => y > b.y0 && y < b.y1 + 0.1 && this.world.inBox(p2.x, p2.z, b, 0.22));
+      if (level.some((b) => this.world.inBox(p2.x, p2.z, b))) { p2.x = T.x; p2.z = T.z; }
+      else for (const b of level) {
+        const px = p2.x - b.cx, pz = p2.z - b.cz;
+        const lx = px * b.c - pz * b.s, lz = px * b.s + pz * b.c;
+        const qx = Math.max(-b.hx, Math.min(b.hx, lx)), qz = Math.max(-b.hz, Math.min(b.hz, lz));
+        const d = Math.hypot(lx - qx, lz - qz);
+        if (d >= 0.22 || d < 1e-4) continue;
+        const ox = qx + ((lx - qx) / d) * 0.22, oz = qz + ((lz - qz) / d) * 0.22;
+        p2.x = b.cx + ox * b.c + oz * b.s;
+        p2.z = b.cz - ox * b.s + oz * b.c;
       }
       pos.x = p2.x;
       pos.z = p2.z;
     }
-    const ceil = this.ceilingAt(pos.x, pos.z);
+    const ceil = this.ceilingAt(pos.x, pos.z, Math.min(pos.y, P.y));
     pos.y = Math.min(pos.y, ceil - 0.2);
-    pos.y = Math.max(0.3, pos.y);
+    pos.y = Math.max(this.floorUnder(pos) + 0.3, pos.y);
 
     cam.position.copy(pos);
     cam.lookAt(T.x + dir.x * 4, T.y + dir.y * 4, T.z + dir.z * 4);
@@ -261,7 +254,7 @@ export class FollowCamera {
     for (const c of chars) {
       if (c !== self) {
         const s = c.root.scale.y;
-        const mid = tmp.set(c.x, (c.pose === "sit" ? 0.8 : 0.85) * s, c.z).sub(pos);
+        const mid = tmp.set(c.x, c.y + (c.pose === "sit" ? 0.8 : 0.85) * s, c.z).sub(pos);
         const along = mid.dot(seg);
         let block = false;
         if (along > 0.2 && along < segLen - 0.3) {
@@ -273,7 +266,7 @@ export class FollowCamera {
       const s = c.root.scale.y;
       const dx = c.x - pos.x;
       const dz = c.z - pos.z;
-      const near = dx * dx + dz * dz < (0.55 * s) ** 2 && pos.y < 1.6 * s + 0.2;
+      const near = dx * dx + dz * dz < (0.55 * s) ** 2 && pos.y < c.y + 1.6 * s + 0.2 && pos.y > c.y;
       const tooClose = c === self && this.dist < 0.75;
       if ((near && c !== self) || tooClose) {
         c.root.visible = false;

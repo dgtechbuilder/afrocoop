@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#9fd3f5">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Noise Makers</title>
-  <meta name="claude:search" content="A 3D browser game set in a bright African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd and racing three named AI players for points, or as a teacher who, with an AI partner teacher, spots hidden AI troublemakers and carries them out to the yard. Chunky cartoon characters in blue-and-white uniforms, third-person camera. Plays with keyboard and mouse, with a touch joystick on a phone, or with a game controller (Xbox, PlayStation, Switch, 8BitDo, clip-on).">
+  <meta name="claude:search" content="A 3D browser game set in a circular, modern African day school. Play as a student who causes chaos by throwing paper, drumming on desks and shoving classmates while blending into the crowd and racing three named AI players for points, in classes where at least half the students are troublemakers, or as a teacher who, with an AI partner teacher, spots hidden AI troublemakers and carries them down to detention in the cafeteria. Chunky cartoon characters in blue-and-white uniforms, third-person camera. Plays with keyboard and mouse, with a touch joystick on a phone, or with a game controller (Xbox, PlayStation, Switch, 8BitDo, clip-on).">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     {
@@ -32,9 +32,12 @@
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="escape"><div>Tap <b id="escape-key">R</b> to make the class noisy!</div><div id="escape-bar"><div id="escape-fill"></div></div></div>
+    <div id="mini" class="hidden"><div id="mini-title"></div><div id="mini-lane"><div id="mini-ring"></div><div id="mini-pot"></div></div><div id="mini-info"></div></div>
+    <div id="warn"></div>
+    <div id="bin-mark"></div>
     <div id="banner"></div>
     <div id="vignette"></div>
-    <div id="help">WASD move · Mouse look · Wheel zoom · C swap shoulder · Shift run · E interact · <span class="student-only">Click/F throw · Q shove · Hold R drum</span><span class="teacher-only">R shout "Silence!"</span> · M mute · Esc pause</div>
+    <div id="help">WASD move · Mouse look · Wheel zoom · C swap shoulder · Shift run · E interact · <span class="student-only">Hold click/F aim, let go to throw · Q shove · Hold R drum · G mini game</span><span class="teacher-only">R shout "Silence!"</span> · M mute · Esc pause</div>
   </div>
 
   <div id="menu" class="screen">
@@ -45,23 +48,23 @@
       <div class="roles">
         <button id="play-student" class="role">
           <span class="role-title">Play as a Student</span>
-          <span class="role-text">Blend in with your classmates. Throw paper, drum on desks and shove friends for points, but only when no teacher is looking. Three AI players are after the same points, by the same rules. If a teacher carries you off, get the class shouting and they'll drop you. Get thrown out three times and you're sent home.</span>
+          <span class="role-text">Blend in with your classmates. Throw paper into the dustbin, start a Desk Band, dance on the desks and shove friends for points, but only when no teacher is looking. Get the class rowdy enough and it turns into a riot. Three AI players are after the same points, by the same rules. Watch out for the prefect in the blazer, who tells on you unless you hit them first. If a teacher carries you off, get the class shouting and they'll drop you. Get thrown out three times and you're sent home.</span>
         </button>
         <button id="play-teacher" class="role">
           <span class="role-title">Play as a Teacher</span>
-          <span class="role-text">Three AI players are hiding in the crowd. They watch where you look and cover for each other. Watch who acts up and who everyone turns to look at, listen to Mrs. Wanjiru's tips, grab the culprits and carry them out to the yard before the chaos boils over.</span>
+          <span class="role-text">More than half of every class is up to no good. They watch where you look and cover for each other. Watch who acts up and who everyone turns to look at, listen to Mrs. Wanjiru's tips, grab six of them within 12 seconds of the crime and carry them down to detention in the cafeteria before the chaos boils over.</span>
         </button>
       </div>
       <div class="touch-help">
         <b>Touch controls:</b> left thumb moves (push to the edge to run) · drag anywhere else to look around ·
-        <span class="student-only-menu"><b>USE</b> sits or grabs, <b>THROW</b>, <b>SHOVE</b>, hold <b>DRUM</b>. Being carried out? Tap <b>SHOUT!</b></span>
+        <span class="student-only-menu"><b>USE</b> sits or grabs, <b>SHOVE</b>, hold <b>DRUM</b>. Hold <b>THROW</b>, slide your thumb to aim and let go. <b>BAND</b> (sitting) and <b>DANCE</b> (at a desk) start mini games. Being carried out? Tap <b>SHOUT!</b></span>
         As a teacher you get <b>USE</b> to grab and throw out, and <b>SHOUT</b> to calm the class.
       </div>
       <p class="touch-tip">Tip: turn your phone sideways for a wider view.</p>
       <div class="controls">
         <div><b>WASD</b> move</div><div><b>Mouse</b> look (click to capture)</div><div><b>Shift</b> run</div>
-        <div><b>E</b> pick up, sit, grab</div><div><b>Click / F</b> throw</div><div><b>Q</b> shove</div>
-        <div><b>Hold R</b> drum on desk</div><div><b>Tap R</b> shout when carried</div><div><b>Arrow keys</b> turn camera</div><div><b>Esc</b> pause</div>
+        <div><b>E</b> pick up, sit, grab</div><div><b>Hold click / F</b> aim, let go to throw</div><div><b>Q</b> shove</div>
+        <div><b>Hold R</b> drum on desk</div><div><b>G</b> Desk Band or desk dance</div><div><b>Tap R</b> shout when carried</div><div><b>Arrow keys</b> turn camera</div><div><b>Esc</b> pause</div>
         <div><b>Mouse wheel</b> zoom camera</div><div><b>C</b> swap camera shoulder</div><div><b>Controller</b> plug in, press a button</div><div><b>F2</b> all controls</div>
       </div>
       <button class="sound-btn ghost" type="button">Sound: on</button>
@@ -102,12 +105,15 @@
     <button class="t-btn" id="t-use" type="button">USE</button>
     <button class="t-btn student-only" id="t-throw" type="button">THROW</button>
     <button class="t-btn student-only" id="t-drum" type="button">DRUM<br>(hold)</button>
+    <button class="t-btn student-only" id="t-game" type="button">BAND</button>
     <button class="t-btn student-only" id="t-shove" type="button">SHOVE</button>
     <button class="t-btn teacher-only" id="t-shout" type="button">SHOUT</button>
     <button class="t-btn" id="t-pause" type="button" aria-label="Pause">&#10074;&#10074;</button>
   </div>
 
   <script src="src/pad.js"></script>
+  <script src="versions/list.js"></script>
+  <script src="versions/picker.js" data-version="latest"></script>
   <script type="module" src="src/boot.js"></script>
 </body>
 </html>

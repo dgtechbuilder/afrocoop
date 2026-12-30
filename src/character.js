@@ -1,6 +1,7 @@
 // Chunky, rounded characters: a bean-shaped body with the head merged in, big eyes and stubby legs.
 // The bodies, uniforms and hair are modelled and rigged in Blender; this file dresses and animates them.
 import * as THREE from "three";
+import { CLEAR } from "./nav.js";
 import * as TX from "./textures.js";
 import { assemble } from "./models.js";
 
@@ -42,13 +43,18 @@ const TEACHER_OUTFITS = {
 const HIP_Y = 0.36; // rest height of the body bone
 const LEG_Y = 0.37; // rest height of the leg bones
 
-export function randomStudentLook() {
+// How big the students of each class are. Class 9 is the tallest, 7 and 8 match, 6 is the shortest. Teachers are 1.22.
+export const CLASS_SIZE = { 6: 0.8, 7: 0.95, 8: 0.95, 9: 1.11 };
+const SEAT_H = HIP_Y + 0.12; // how high a size 1 student's hips are when sitting at a desk
+
+export function randomStudentLook(classNo = pick([6, 7, 8, 9])) {
   const outfit = pick(["shorts", "shorts", "trousers", "trousers", "skirt", "dress", "dress", "pinafore"]);
   const hair = outfit === "skirt" || outfit === "dress" || outfit === "pinafore"
     ? pick(["puffs", "puffs", "braids", "braids", "crop", "afro", "bun", "bantu"])
     : pick(["crop", "crop", "short", "short", "afro", "flattop"]);
   return {
     kind: "student",
+    classNo,
     skin: pick(SKINS),
     hairColor: pick(HAIR),
     iris: pick(IRIS),
@@ -58,7 +64,22 @@ export function randomStudentLook() {
     bag: Math.random() < 0.15,
     accent: pick(ACCENTS),
     tie: outfit !== "dress" && Math.random() < 0.35,
-    scale: 0.92 + Math.random() * 0.14,
+    scale: CLASS_SIZE[classNo] * (0.985 + Math.random() * 0.03), // never enough to blur two classes
+  };
+}
+
+// Prefects are the only students in a blazer. It is the blue of the uniform, and so is whatever they wear below it.
+export function prefectLook(classNo) {
+  const outfit = pick(["shorts", "trousers", "skirt"]);
+  return {
+    ...randomStudentLook(classNo), // as tall as the rest of their class
+    outfit,
+    hair: outfit === "skirt" ? pick(["bun", "braids", "crop"]) : pick(["crop", "short", "flattop"]),
+    lower: "#2e5fa8",
+    blazer: true,
+    tie: true,
+    sweater: false,
+    bag: false,
   };
 }
 
@@ -84,6 +105,7 @@ export class Character {
     this.x = 0;
     this.z = 0;
     this.y = 0;
+    this.lift = 0; // height above the floor, when up on a desk
     this.yaw = 0;
     this.vx = 0;
     this.vz = 0;
@@ -115,6 +137,10 @@ export class Character {
     if (L.sweater) {
       for (const n of BADGE) names.splice(names.indexOf(n), 1);
       names.push("vest");
+    }
+    if (L.blazer) {
+      for (const n of [...BADGE, "sleevesShort"]) names.splice(names.indexOf(n), 1);
+      names.push("blazer", "sleevesBlazer");
     }
     const colors = {
       Skin: L.skin, Hair: L.hairColor, Iris: L.iris, White: "#fbfbfb", Shirt: L.shirt || "#fbfbfb",
@@ -194,28 +220,49 @@ export class Character {
     return this.action ? this.action.name : null;
   }
 
-  // Follow this.path; returns true when the end is reached.
+  // Follow this.path; returns true when the end is reached. If something keeps blocking the way it plans a new route,
+  // and after a few tries it stops where it is and sets `gaveUp`, so nobody walks on the spot for ever.
   followPath(dt, speed, world) {
+    this.gaveUp = false;
     if (!this.path || !this.path.length) return true;
+    // Cut the corner as soon as the point after next is in clear reach
+    this.lookT = (this.lookT || 0) - dt;
+    if (this.path.length > 1 && this.lookT <= 0) {
+      this.lookT = 0.2;
+      const [nx, nz, ny = this.y] = this.path[1];
+      if (!world.walkBlocked(this.x, this.z, nx, nz, CLEAR - 0.02, this.y, ny)) this.path.shift();
+    }
     const [tx, tz] = this.path[0];
     const dx = tx - this.x;
     const dz = tz - this.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) {
       this.path.shift();
-      if (!this.path.length) {
-        this.path = null;
-        return true;
-      }
+      if (this.path.length) return false;
+      return this.endWalk();
+    }
+    // Hardly moved for a second?
+    const m = this.blockedAt || (this.blockedAt = { x: this.x, z: this.z, t: 0, tries: 0 });
+    m.t += dt;
+    if (Math.hypot(this.x - m.x, this.z - m.z) > 0.4) this.blockedAt = null;
+    else if (m.t > 0.9) {
+      m.t = 0;
+      if (++m.tries > 3) { this.gaveUp = true; return this.endWalk(); }
+      const [ex, ez, ey = this.y] = this.path[this.path.length - 1];
+      this.path = world.path(this.x, this.z, ex, ez, this.y, ey);
       return false;
     }
     const step = Math.min(d, speed * dt);
-    this.x += (dx / d) * step;
-    this.z += (dz / d) * step;
+    world.slide(this, (dx / d) * step, (dz / d) * step, this.radius * 0.8);
     this.faceToward(dx, dz, dt);
     this.speedNow = speed;
-    if (world) world.resolve(this, this.radius * 0.8);
     return false;
+  }
+
+  endWalk() {
+    this.path = null;
+    this.blockedAt = null;
+    return true;
   }
 
   faceToward(dx, dz, dt, rate = 10) {
@@ -260,6 +307,12 @@ export class Character {
       bodyY = legsDrop = 0.12;
       armLx = armRx = -0.55;
       elbow = -0.45;
+    } else if (this.pose === "mat") {
+      legL = legR = -1.45;
+      kneeL = kneeR = 0.35;
+      bodyY = legsDrop = -0.24;
+      armLx = armRx = -0.5;
+      elbow = -0.6;
     } else if (this.pose === "dazed") {
       legL = legR = -1.45;
       bodyY = legsDrop = -0.24;
@@ -292,6 +345,30 @@ export class Character {
           elbow = k < 0.4 ? -0.9 : -0.1;
           smile = 0.8;
           break;
+        case "aim": // arm back, ready to throw
+          armRx = -2.7 + Math.sin(a.t * 5) * 0.06;
+          armRz = 0.25;
+          elbow = -0.9;
+          armLx = -1.2;
+          lean = -0.08;
+          smile = 0.7;
+          break;
+        case "dance": {
+          const b = a.t * 11.7; // two steps to a beat of the score
+          armLx = armRx = -2.6;
+          armLz = -0.5 + Math.sin(b) * 0.5;
+          armRz = 0.5 + Math.sin(b) * 0.5;
+          elbow = -0.6 + Math.cos(b) * 0.3;
+          legL = Math.max(0, Math.sin(b)) * -0.7;
+          legR = Math.max(0, -Math.sin(b)) * -0.7;
+          kneeL = -legL;
+          kneeR = -legR;
+          roll = Math.sin(b) * 0.16;
+          bodyY += Math.abs(Math.sin(b)) * 0.07;
+          smile = 1.1;
+          browUp = 0.012;
+          break;
+        }
         case "bang":
           armLx = armRx = -1.1 + Math.sin(a.t * 28) * 0.45;
           elbow = -0.5;
@@ -382,11 +459,13 @@ export class Character {
     this.brows.position.y = this.browY + browUp;
 
     if (this.pose !== "carried" && this.pose !== "flying") {
-      this.root.position.set(this.x, this.y, this.z);
+      // The benches are one height, so small students are lifted onto them and tall ones sit lower
+      const seat = this.pose === "sit" ? SEAT_H * (1 - this.root.scale.y) : 0;
+      this.root.position.set(this.x, this.y + this.lift + seat, this.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
-    // The roof keeps the sun out of the classrooms, so nobody in there needs a shadow
-    this.rig.shadow.visible = this.root.position.z > -0.6;
+    // The roof keeps the sun off the first floor, so nobody up there needs a shadow
+    this.rig.shadow.visible = this.root.position.y < 2.5;
     this.speedNow *= 0.5;
   }
 
