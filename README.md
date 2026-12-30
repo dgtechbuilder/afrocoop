@@ -80,10 +80,20 @@ Three troublemakers are hidden among thirty students. They only act up when you'
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises
 - `src/audio.js`: synthesised sound (the wheel-rim school bell, whistle, crowd reactions)
+- `versions/`: the game versions players can choose from, plus the settings screen (see below)
 - `vendor/three/`: a copy of Three.js r187 (MIT licence), so the game runs without a CDN
 
 - `assets/models/`: the models the game loads, exported from Blender. Characters come in three levels of detail (`characters`, `-lite`, `-far`)
 - `art/blender/`: the Blender scripts that build those models
+
+## Game versions
+
+On a first visit players choose a game version, then a side. After that the game opens the version they chose last, and they can switch in Settings, from the menu or the pause screen.
+
+- `versions/list.js` is the list: names, descriptions and pictures. Edit it to add, rename, reorder or remove a version.
+- The game at the root of the repo is always the version with the id `latest`.
+- Older versions are frozen copies in `versions/<id>/`, so later changes to the game never reach them. Make or refresh one with `tools/snapshot-version.sh <id> <git ref>`, for example `tools/snapshot-version.sh round-school origin/main`, then add its picture to `versions/images`.
+- `versions/picker.js` and `versions/picker.css` draw the choice and the settings screen. Every version shares them.
 
 ## 3D models
 
