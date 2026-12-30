@@ -5,7 +5,7 @@
 window.GAME_VERSIONS = [
   {
     id: "latest", path: "", name: "Mini Games", tag: "Newest", image: "latest.jpg",
-    text: "The round school, plus paper basketball, Desk Band, Desk Dance and full-class riots.",
+    text: "The round school, plus paper basketball, Desk Band, Desk Dance, snitching prefects and full-class riots.",
   },
   {
     id: "round-school", path: "versions/round-school/", name: "Round School", image: "round-school.jpg",

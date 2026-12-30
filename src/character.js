@@ -68,6 +68,21 @@ export function randomStudentLook(classNo = pick([6, 7, 8, 9])) {
   };
 }
 
+// Prefects are the only students in a blazer. It is the blue of the uniform, and so is whatever they wear below it.
+export function prefectLook(classNo) {
+  const outfit = pick(["shorts", "trousers", "skirt"]);
+  return {
+    ...randomStudentLook(classNo), // as tall as the rest of their class
+    outfit,
+    hair: outfit === "skirt" ? pick(["bun", "braids", "crop"]) : pick(["crop", "short", "flattop"]),
+    lower: "#2e5fa8",
+    blazer: true,
+    tie: true,
+    sweater: false,
+    bag: false,
+  };
+}
+
 export function teacherLook(style) {
   return {
     kind: "teacher",
@@ -122,6 +137,10 @@ export class Character {
     if (L.sweater) {
       for (const n of BADGE) names.splice(names.indexOf(n), 1);
       names.push("vest");
+    }
+    if (L.blazer) {
+      for (const n of [...BADGE, "sleevesShort"]) names.splice(names.indexOf(n), 1);
+      names.push("blazer", "sleevesBlazer");
     }
     const colors = {
       Skin: L.skin, Hair: L.hairColor, Iris: L.iris, White: "#fbfbfb", Shirt: L.shirt || "#fbfbfb",

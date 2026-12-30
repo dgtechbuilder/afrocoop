@@ -26,6 +26,8 @@ Blend in. Score chaos points without a teacher seeing you do it.
 - Teachers writing on the board have their backs to the class. That's your moment: if a teacher's head is turned away, you can throw, shove or drum. Turning round after you let go is too late to catch you.
 - A teacher has to look at you for about half a second before anything counts, so there is time to stop when the 👁 appears. Suspicion fades quickly once they look away.
 - One noise won't bother a teacher. Keep drumming and after about five seconds they turn round, and if you still don't stop they come over.
+- Each class has a prefect, the only student in a blazer. If they see you misbehave, a notebook 📝 fills over their head, then they walk over to tell the teacher 📢. The teacher then watches you closely for 12 seconds. Throw something at the prefect or shove them on the way and they forget it.
+- Annoy a prefect three times or so and they lose their temper 💢 and stop watching for a while.
 - Running is suspicious, unless there's already chaos nearby and other students are running too.
 - Sit down at a free desk to look innocent.
 - Hold throw to aim. The dotted line shows where the paper will land: green for the dustbin, orange for a teacher, yellow for a classmate. Empty hands at a desk? The same button tears out a page first. A raised arm slowly makes a watching teacher suspicious.
@@ -47,6 +49,7 @@ At least half of every class are troublemakers, and never fewer than three. They
 
 - Watch for students drumming or throwing, and for where everyone else turns to look.
 - Grab a student (E). A grab only counts within 12 seconds of them doing something, so catch them in the act. Then carry them down to the cafeteria and put them in detention (E again). Grabbing someone without proof adds to the chaos.
+- Prefects tell you who they think did it. They are right about three times in four.
 - Shout "Silence!" (R) to calm everyone near you for a few seconds.
 - Catch six before the class chaos meter fills up.
 
@@ -79,6 +82,7 @@ At least half of every class are troublemakers, and never fewer than three. They
 - `src/character.js`: picks each character's uniform, hair and colours, sizes students by class (`CLASS_SIZE`), and animates the rig
 - `src/ai.js`: behaviour for students, hidden troublemakers and teachers
 - `src/minigames.js`: paper basketball with its aiming guide, Desk Band, Desk Dance and the rowdy class meter
+- `src/prefect.js`: the prefect in each class: watching, telling the teacher, and being annoyed
 - `src/nav.js`: collision, line of sight and the waypoint graph, on two floors joined by a ramp and a stair
 - `src/textures.js`: generated textures (gingham uniforms, wax prints, posters, chalkboard)
 - `src/music.js`: the score. An original benga-style loop, written as notes in code, that plays all the time and builds as chaos rises
