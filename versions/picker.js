@@ -103,7 +103,12 @@
     const extra = el("div", "version-row");
     // main.js wires up every .sound-btn on the page, this one included
     const sound = el("button", "sound-btn ghost", "Sound: on"); sound.type = "button";
-    extra.append(sound, button("ghost", "All controls", () => window.Pad?.openPanel()));
+    extra.append(sound);
+    if (window.Feel) { // versions from before feel.js don't have it
+      const fx = button("ghost", Feel.label, () => { Feel.cycle(); fx.textContent = Feel.label; });
+      extra.append(fx);
+    }
+    extra.append(button("ghost", "All controls", () => window.Pad?.openPanel()));
     card.append(title, el("h3", "", "Game version"), pick.box, note, row, el("h3", "", "Sound and controls"), extra, last, el("div", "kente"));
     panel.reset = pick.reset;
   }

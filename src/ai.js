@@ -266,6 +266,7 @@ export class StudentBrain {
 }
 
 // ---------------------------------------------------------------- teachers
+export const REACH = 0.75; // seconds a teacher's arms are out before the grab
 export class TeacherBrain {
   constructor(ch, game, { room = null, name = "Teacher" } = {}) {
     this.ch = ch;
@@ -292,7 +293,7 @@ export class TeacherBrain {
   }
 
   get busy() {
-    return ["chase", "carry", "throwing"].includes(this.state);
+    return ["chase", "reach", "carry", "throwing"].includes(this.state);
   }
 
   lookDir() {
@@ -379,6 +380,7 @@ export class TeacherBrain {
 
   startChase(target) {
     this.state = "chase";
+    this.reached = false;
     this.target = target;
     this.ch.action = null;
     this.ch.headYawTarget = 0;
@@ -389,6 +391,7 @@ export class TeacherBrain {
 
   // The class got too loud: let go of whoever is being carried and turn on the class instead
   dropTarget() {
+    this.reached = false;
     this.target = null;
     this.moving = false;
     this.then = null;
@@ -536,6 +539,16 @@ export class TeacherBrain {
         if (dist2d(ch.x, ch.z, t.x, t.z, ch.y, t.y) < 1.3) {
           this.moving = false;
           ch.path = null;
+          if (t === g.player && !g.noEscape && !this.reached) { // arms out first: a chance to duck
+            this.reached = true;
+            this.state = "reach";
+            this.reachT = 0;
+            ch.yaw = angleTo(ch, t.x, t.z);
+            ch.play("reach", REACH);
+            g.reaching(this);
+            break;
+          }
+          this.reached = false;
           g.pickUp(this, t);
           this.state = "carry";
           ch.play("carry", 0);
@@ -548,6 +561,10 @@ export class TeacherBrain {
         }
         break;
       }
+      case "reach":
+        this.reachT += dt;
+        if (this.reachT >= REACH) { g.duck = null; this.state = "chase"; this.repath = 0; }
+        break;
       case "carry":
         // A noisy class slows the teacher down
         if (this.target === g.player) this.speed = g.noEscape ? CARRY_SPEED * 1.3 : CARRY_SPEED * (1 - 0.35 * g.escape);

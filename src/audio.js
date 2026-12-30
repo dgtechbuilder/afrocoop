@@ -164,6 +164,9 @@ export const sfx = {
   swish: () => { noise(0.22, 0.35, 3200, 0.8); tone(660, 990, 0.12, 0.2, "triangle", 0.05); tone(990, 1320, 0.16, 0.2, "triangle", 0.14); },
   crumple: () => { for (let i = 0; i < 5; i++) noise(0.05, 0.3, 2200 + Math.random() * 2500, 1.2, i * 0.06 + Math.random() * 0.03); },
   riot: () => { crowd(1.8, 0.16, 260, true); for (let i = 0; i < 8; i++) tone(110, 55, 0.12, 0.45, "sine", i * 0.13); },
+  // Your own hits land harder: a low knock under the paper or the shove
+  knock: () => { tone(150, 55, 0.13, 0.45, "sine"); noise(0.05, 0.4, 1800, 0.8); },
+  reach: () => { noise(0.4, 0.22, 700, 0.7); tone(300, 620, 0.35, 0.08, "triangle"); },
   pickup: () => tone(880, 1320, 0.1, 0.18, "sine"),
   // One shout from the class: higher and louder as the noise builds and more classmates join
   chant: (level, n) => { crowd(0.28, 0.04 + 0.05 * level + 0.004 * Math.min(10, n), 200 + 140 * level, true); tone(120, 60, 0.1, 0.25 + 0.2 * level, "sine"); },

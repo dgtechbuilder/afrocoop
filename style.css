@@ -329,3 +329,6 @@ body.touch #mini-title { font-size: 14px; }
   #t-game { width: 54px; height: 54px; right: calc(148px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom)); font-size: 11px; }
   #t-drum.big { width: 96px; height: 96px; }
 }
+
+/* The moment to duck a teacher's grab */
+#prompt.now { background: #1e8449; color: #fff; transform: translateX(-50%) scale(1.25); }

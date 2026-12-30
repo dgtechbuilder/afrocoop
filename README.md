@@ -35,6 +35,7 @@ Blend in. Score chaos points without a teacher seeing you do it.
 - If a teacher is watching you as you let go, you're caught on the spot.
 - Hitting a teacher is worth the most. If they didn't see who threw it they get angrier (three levels): they watch further and wider, notice faster and run faster. If they did see, you're carried out and shouting won't save you.
 - Caught? While the teacher carries you, tap R to get the class shouting. Fill the noise meter before you reach the yard and the teacher drops you: no strike, and 100 bonus points. Classmates nearby make each tap count for more, so start early. It gets harder each time.
+- Before a teacher grabs you, their arms go out. Shove (Q) as the prompt turns green and you duck under them: no strike, and 80 points. Shove too early and they have you. The moment gets shorter each time, and there is no ducking if you were seen throwing at a teacher.
 - Thrown out three times and you're sent home. The lesson lasts four minutes.
 
 #### Mini games

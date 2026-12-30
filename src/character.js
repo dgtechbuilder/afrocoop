@@ -375,6 +375,17 @@ export class Character {
           smile = 1;
           lean = 0.15;
           break;
+        case "reach": // both hands out, leaning in
+          armLx = armRx = -1.5 * Math.min(1, a.t * 5);
+          armLz = 0.18; armRz = -0.18;
+          elbow = 0;
+          lean = 0.3 * Math.min(1, a.t * 3);
+          break;
+        case "duck":
+          armLx = armRx = -2.4;
+          elbow = -1.6;
+          lean = 0.95;
+          break;
         case "shove":
           armLx = armRx = -1.55;
           elbow = k < 0.35 ? -0.8 : 0;
